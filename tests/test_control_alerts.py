@@ -48,7 +48,7 @@ def test_control_alerts_detects_progress_anomaly_and_stale_data(client, db_sessi
 
     for idx, progress in enumerate((30, 70), start=1):
         report = DailyReport(
-            company_id=company.id, project_id=project.id, report_date=date.today(),
+            company_id=company.id, project_id=project.id, report_date=date.today() - timedelta(days=idx),
             submitted_by_id=user.id, status="approved", progress_applied=True, progress_updates=[],
         )
         db_session.add(report)
