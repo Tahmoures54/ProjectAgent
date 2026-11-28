@@ -351,10 +351,14 @@ def test_progress_traceability_flags_decrease_and_large_jump(client, db_session)
     db_session.flush()
 
     reports = []
+    reporters = [admin] + [
+        _user(db_session, f"quality_admin_{idx}", "company_admin", company.id)
+        for idx in (2, 3)
+    ]
     for idx, progress in enumerate((40, 30, 70), start=1):
         report = DailyReport(
-            company_id=company.id, project_id=project.id, report_date=date.today() - timedelta(days=idx),
-            submitted_by_id=admin.id, status="approved", progress_applied=True,
+            company_id=company.id, project_id=project.id, report_date=date.today(),
+            submitted_by_id=reporters[idx - 1].id, status="approved", progress_applied=True,
             progress_updates=[],
         )
         db_session.add(report)
@@ -414,10 +418,14 @@ def test_progress_traceability_quality_filters_keep_true_delta(client, db_sessio
     db_session.add(item)
     db_session.flush()
 
+    reporters = [admin] + [
+        _user(db_session, f"qfilter_admin_{idx}", "company_admin", company.id)
+        for idx in (2, 3)
+    ]
     for idx, progress in enumerate((40, 30, 70), start=1):
         report = DailyReport(
-            company_id=company.id, project_id=project.id, report_date=date.today() - timedelta(days=idx),
-            submitted_by_id=admin.id, status="approved", progress_applied=True,
+            company_id=company.id, project_id=project.id, report_date=date.today(),
+            submitted_by_id=reporters[idx - 1].id, status="approved", progress_applied=True,
             progress_updates=[],
         )
         db_session.add(report)
