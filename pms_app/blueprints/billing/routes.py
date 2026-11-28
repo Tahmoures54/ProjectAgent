@@ -17,6 +17,7 @@ from pms_app.extensions import csrf_exempt, db
 from pms_app.models.contract import Contract
 from pms_app.models.project import Project
 from pms_app.models.subscription import Subscription
+from pms_app.models.stripe_webhook_event import StripeWebhookEvent
 from pms_app.models.user import User
 from pms_app.utils.security import is_owner, owner_required
 
@@ -775,52 +776,151 @@ def webhook():
         abort(500, description="stripe package is not installed. Run: pip install stripe")
 
     _stripe_init()
-
     webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
     if not webhook_secret:
         abort(500, description="STRIPE_WEBHOOK_SECRET is not set")
 
-    payload = request.data
-    sig_header = request.headers.get("Stripe-Signature", "")
-
     try:
-        event = stripe.Webhook.construct_event(payload=payload, sig_header=sig_header, secret=webhook_secret)
+        event_obj = stripe.Webhook.construct_event(
+            payload=request.data,
+            sig_header=request.headers.get("Stripe-Signature", ""),
+            secret=webhook_secret,
+        )
     except Exception:
         return ("bad signature", 400)
 
-    etype = event.get("type", "")
-    data_obj = (event.get("data") or {}).get("object") or {}
-    data = _stripe_to_dict(data_obj)
+    event = _stripe_to_dict(event_obj)
+    event_id = str(event.get("id") or "").strip()
+    event_type = str(event.get("type") or "").strip()
+    if not event_id or not event_type:
+        return ("invalid event", 400)
 
-    # checkout.session.completed
-    if etype == "checkout.session.completed":
-        try:
-            stripe_subscription_id = data.get("subscription")
-            meta = data.get("metadata") or {}
+    # Claim each Stripe event exactly once. A previously failed event is
+    # retryable; a concurrent/in-flight delivery receives 409 so Stripe retries.
+    receipt = StripeWebhookEvent.query.filter_by(event_id=event_id).one_or_none()
+    if receipt and receipt.status == "processed":
+        return ("already processed", 200)
+    if receipt and receipt.status == "processing":
+        return ("event processing", 409)
 
-            uid_raw = meta.get("user_id") or data.get("client_reference_id")
-            cid_raw = meta.get("company_id") or (data.get("client_reference_id") if _subscription_is_company_based() else "")
+    try:
+        if receipt is None:
+            receipt = StripeWebhookEvent(
+                event_id=event_id,
+                event_type=event_type,
+                status="processing",
+                received_at=datetime.utcnow(),
+            )
+            db.session.add(receipt)
+        else:
+            receipt.event_type = event_type
+            receipt.status = "processing"
+            receipt.error = None
+            receipt.processed_at = None
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        # A simultaneous delivery may have won the unique event_id insert.
+        existing = StripeWebhookEvent.query.filter_by(event_id=event_id).one_or_none()
+        if existing and existing.status == "processed":
+            return ("already processed", 200)
+        return ("event claim conflict; retry", 409)
 
-            uid = int(uid_raw) if uid_raw else None
-            cid = int(cid_raw) if cid_raw else None
+    try:
+        data_obj = (event.get("data") or {}).get("object") or {}
+        data = _stripe_to_dict(data_obj)
 
-            if uid is not None and stripe_subscription_id:
-                sub_obj = stripe.Subscription.retrieve(str(stripe_subscription_id))
-                _update_subscription_from_stripe(sub_obj, user_id=uid, company_id=cid)
-        except Exception:
-            current_app.logger.exception("Failed handling checkout.session.completed webhook")
+        if event_type == "checkout.session.completed":
+            subscription_id = data.get("subscription")
+            metadata = data.get("metadata") or {}
+            user_raw = metadata.get("user_id")
+            company_raw = metadata.get("company_id")
+            if subscription_id:
+                if not user_raw:
+                    raise ValueError("Checkout session is missing user_id metadata")
+                user_id = int(user_raw)
+                user = db.session.get(User, user_id)
+                if user is None:
+                    raise ValueError("Checkout user does not exist")
 
-    # customer.subscription.updated / deleted
-    if etype in {"customer.subscription.updated", "customer.subscription.deleted"}:
-        try:
-            sid = data.get("id")
-            if sid:
-                sub = Subscription.query.filter_by(stripe_subscription_id=str(sid)).one_or_none()
-                if sub:
-                    uid = int(getattr(sub, "billing_user_id", None) or 0) or int(current_app.config.get("OWNER_USER_ID", 1))
-                    cid = getattr(sub, "company_id", None) if _subscription_is_company_based() else None
-                    _update_subscription_from_stripe(data_obj, user_id=uid, company_id=int(cid) if cid is not None else None)
-        except Exception:
-            current_app.logger.exception("Failed handling subscription update/delete webhook")
+                company_id = None
+                if _subscription_is_company_based():
+                    if not company_raw:
+                        raise ValueError("Checkout session is missing company_id metadata")
+                    company_id = int(company_raw)
+                    if getattr(user, "company_id", None) != company_id:
+                        raise ValueError("Checkout user does not belong to the referenced company")
+                    client_reference_id = str(data.get("client_reference_id") or "")
+                    if client_reference_id != str(company_id):
+                        raise ValueError("Checkout client reference does not match company metadata")
+                    if Company is None or db.session.get(Company, company_id) is None:
+                        raise ValueError("Checkout company does not exist")
 
-    return ("ok", 200)
+                    existing_sub = Subscription.query.filter_by(company_id=company_id).one_or_none()
+                    if existing_sub and existing_sub.stripe_subscription_id:
+                        if existing_sub.stripe_subscription_id != str(subscription_id):
+                            raise ValueError("Company already has a different Stripe subscription")
+                    session_customer = data.get("customer")
+                    if existing_sub and existing_sub.stripe_customer_id and session_customer:
+                        if str(existing_sub.stripe_customer_id) != str(session_customer):
+                            raise ValueError("Checkout customer does not match company subscription")
+
+                subscription_obj = stripe.Subscription.retrieve(str(subscription_id))
+                subscription_data = _stripe_to_dict(subscription_obj)
+                session_customer = data.get("customer")
+                subscription_customer = subscription_data.get("customer")
+                if session_customer and subscription_customer and str(session_customer) != str(subscription_customer):
+                    raise ValueError("Checkout session and subscription customer mismatch")
+
+                _update_subscription_from_stripe(
+                    subscription_obj,
+                    user_id=user_id,
+                    company_id=company_id,
+                )
+
+        elif event_type in {"customer.subscription.updated", "customer.subscription.deleted"}:
+            subscription_id = data.get("id")
+            if subscription_id:
+                existing_sub = Subscription.query.filter_by(
+                    stripe_subscription_id=str(subscription_id)
+                ).one_or_none()
+                if existing_sub is not None:
+                    event_customer = data.get("customer")
+                    if (
+                        event_customer
+                        and existing_sub.stripe_customer_id
+                        and str(event_customer) != str(existing_sub.stripe_customer_id)
+                    ):
+                        raise ValueError("Stripe customer does not match stored subscription")
+                    user_id = int(
+                        getattr(existing_sub, "billing_user_id", None)
+                        or current_app.config.get("OWNER_USER_ID", 1)
+                    )
+                    company_id = getattr(existing_sub, "company_id", None) if _subscription_is_company_based() else None
+                    _update_subscription_from_stripe(
+                        data_obj,
+                        user_id=user_id,
+                        company_id=int(company_id) if company_id is not None else None,
+                    )
+
+        receipt = db.session.get(StripeWebhookEvent, receipt.id)
+        receipt.status = "processed"
+        receipt.error = None
+        receipt.processed_at = datetime.utcnow()
+        db.session.commit()
+        return ("ok", 200)
+
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Stripe webhook processing failed. event_id=%s event_type=%s",
+            event_id,
+            event_type,
+        )
+        receipt = StripeWebhookEvent.query.filter_by(event_id=event_id).one_or_none()
+        if receipt is not None:
+            receipt.status = "failed"
+            receipt.error = str(exc)[:2000]
+            db.session.commit()
+        # A non-2xx response is essential: Stripe must retry transient failures.
+        return ("webhook processing failed; retry", 500)
