@@ -88,7 +88,7 @@ def test_s_curve_does_not_fabricate_planned_value_without_baseline():
     assert curve.baseline_valid is False
     assert curve.labels
     assert curve.pv == [None] * len(curve.labels)
-    assert any(v > 0 for v in curve.ev)
+    assert any(v is not None and v > 0 for v in curve.ev)
 
 
 def test_s_curve_accepts_valid_project_baseline():
