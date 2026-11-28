@@ -30,7 +30,7 @@ jobs:
         run: python -m compileall -q app.py pms_app migrations scripts
       - name: Run test suite
         env:
-          PMS_ENV: testing
-          SECRET_KEY: ci-test-secret-not-for-production
-          DATABASE_URL: sqlite:///:memory:
+          PMS_ENV: "testing"
+          SECRET_KEY: "ci-test-secret-not-for-production"
+          DATABASE_URL: "sqlite:///:memory:"
         run: python -m pytest -q
