@@ -55,7 +55,7 @@
         </div>
         {% if can_manage and apply_progress_form %}
         <form method="post" action="{{ url_for('daily_reports.apply_progress', report_id=report.id) }}" class="shrink-0">
-          {{ apply_progress_form.hidden_tag() }}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="px-5 py-2.5 rounded-2xl bg-brand-600 text-white text-sm font-bold hover:bg-brand-700">
             <i class="fas fa-chart-line ml-1"></i> اعمال پیشرفت
           </button>
