@@ -620,12 +620,20 @@ def detail(report_id: int):
     can_approve = report.is_pending_approval and can_manage_project_reports(report.project)
     history = report.history.order_by(DailyReportHistory.created_at.asc()).all()
     review_form = ReviewForm() if can_approve else None
+    can_manage = can_manage_project_reports(report.project)
+    apply_progress_form = (
+        ApplyProgressForm()
+        if report.progress_application_status == "approved_not_applied" and can_manage
+        else None
+    )
     return render_template(
         "daily_reports/detail.html",
         report=report,
         history=history,
         can_edit=can_edit,
         can_approve=can_approve,
+        can_manage=can_manage,
+        apply_progress_form=apply_progress_form,
         review_form=review_form,
         status_labels=DailyReport.STATUS_LABELS,
     )
