@@ -24,6 +24,16 @@ class _Item:
         self.actual_cost = kwargs.get("ac", 0)
         self.epc_phase = kwargs.get("epc_phase")
 
+    @property
+    def bac(self):
+        if self.adjusted_amount is not None:
+            return self.adjusted_amount
+        if self.original_amount is not None:
+            return self.original_amount
+        if self.planned_quantity is not None and self.unit_price is not None:
+            return self.planned_quantity * self.unit_price
+        return None
+
 
 def test_classify_epc_phase_keywords():
     assert classify_epc_phase(_Item(title="تهیه IFC نقشه‌های piping")) == "engineering"
