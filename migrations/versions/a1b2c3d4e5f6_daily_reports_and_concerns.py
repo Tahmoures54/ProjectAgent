@@ -1,9 +1,8 @@
-"""daily reports + concerns tables
+"""Create daily report and concern tables when absent.
 
 Revision ID: a1b2c3d4e5f6
 Revises: eb596cd712d0
 Create Date: 2026-09-11
-
 """
 from typing import Sequence, Union
 
@@ -22,6 +21,9 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
     existing = set(inspector.get_table_names())
 
+    # These tables are already present on fresh installs because the baseline
+    # imports all models. The guarded DDL remains for compatibility with older
+    # installations that were stamped at this revision.
     if "daily_reports" not in existing:
         op.create_table(
             "daily_reports",
@@ -52,12 +54,7 @@ def upgrade() -> None:
             sa.Column("progress_applied", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("created_at", sa.DateTime(), nullable=False),
             sa.Column("updated_at", sa.DateTime(), nullable=False),
-            sa.UniqueConstraint(
-                "project_id",
-                "report_date",
-                "submitted_by_id",
-                name="uq_daily_report_project_date_user",
-            ),
+            sa.UniqueConstraint("project_id", "report_date", "submitted_by_id", name="uq_daily_report_project_date_user"),
         )
         op.create_index("ix_daily_reports_company_id", "daily_reports", ["company_id"])
         op.create_index("ix_daily_reports_project_id", "daily_reports", ["project_id"])
@@ -71,12 +68,7 @@ def upgrade() -> None:
         op.create_table(
             "daily_report_history",
             sa.Column("id", sa.Integer(), primary_key=True),
-            sa.Column(
-                "report_id",
-                sa.Integer(),
-                sa.ForeignKey("daily_reports.id", ondelete="CASCADE"),
-                nullable=False,
-            ),
+            sa.Column("report_id", sa.Integer(), sa.ForeignKey("daily_reports.id", ondelete="CASCADE"), nullable=False),
             sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
             sa.Column("action", sa.String(50), nullable=False),
             sa.Column("from_status", sa.String(30), nullable=True),
@@ -110,15 +102,18 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(), nullable=False),
             sa.Column("updated_at", sa.DateTime(), nullable=False),
         )
-        op.create_index("ix_concerns_company_id", "concerns", ["company_id"])
-        op.create_index("ix_concerns_project_id", "concerns", ["project_id"])
-        op.create_index("ix_concerns_title", "concerns", ["title"])
-        op.create_index("ix_concerns_status", "concerns", ["status"])
-        op.create_index("ix_concerns_priority", "concerns", ["priority"])
-        op.create_index("ix_concerns_company_status", "concerns", ["company_id", "status"])
-        op.create_index("ix_concerns_project_status", "concerns", ["project_id", "status"])
-        op.create_index("ix_concerns_visibility", "concerns", ["visibility"])
-        op.create_index("ix_concerns_assignee_status", "concerns", ["assignee_id", "status"])
+        for name, columns in (
+            ("ix_concerns_company_id", ["company_id"]),
+            ("ix_concerns_project_id", ["project_id"]),
+            ("ix_concerns_title", ["title"]),
+            ("ix_concerns_status", ["status"]),
+            ("ix_concerns_priority", ["priority"]),
+            ("ix_concerns_company_status", ["company_id", "status"]),
+            ("ix_concerns_project_status", ["project_id", "status"]),
+            ("ix_concerns_visibility", ["visibility"]),
+            ("ix_concerns_assignee_status", ["assignee_id", "status"]),
+        ):
+            op.create_index(name, "concerns", columns)
 
     if "concern_comments" not in existing:
         op.create_table(
@@ -148,8 +143,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("concern_history")
-    op.drop_table("concern_comments")
-    op.drop_table("concerns")
-    op.drop_table("daily_report_history")
-    op.drop_table("daily_reports")
+    # These tables may contain operational history. A downgrade must not erase it.
+    pass

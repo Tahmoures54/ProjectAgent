@@ -18,7 +18,6 @@ from pms_app.models.user import User
 from pms_app.models.action_item import ActionItem
 from pms_app.models.item import ContractItem
 from pms_app.utils.entitlements import can_create
-from pms_app.utils.security import ensure_rbac_seed
 from pms_app.utils.evm import project_evm, project_s_curve
 from pms_app.utils.progress import project_progress
 from pms_app.utils.access import (
@@ -133,7 +132,6 @@ def _sanitize_action_links(action: ActionItem, project: Project) -> None:
 @bp.before_request
 @login_required
 def projects_guard():
-    ensure_rbac_seed(update_existing=True)
     inactive_redirect = _reject_inactive_users()
     if inactive_redirect:
         return inactive_redirect
@@ -212,7 +210,9 @@ def project_new():
         set_owner_fields(project)
         db.session.add(project)
         try:
-            db.session.commit()
+            # Project and creator membership are one atomic unit. A failed
+            # membership insert must never leave an inaccessible orphan project.
+            db.session.flush()
             membership = ProjectMembership(
                 project_id=project.id,
                 user_id=current_user.id,

@@ -107,6 +107,10 @@ class Project(db.Model):
             return False
         if user.is_owner:
             return True
+        if not self.company or not self.company.is_active:
+            return False
+        if not getattr(user, "company", None) or not user.company.is_active:
+            return False
         if self.company_id != user.company_id:
             return False
         if user.is_company_admin:

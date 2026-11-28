@@ -95,6 +95,11 @@ def _f(v, default=0.0) -> float:
 
 
 def _item_bac(item) -> float:
+    # Match the authoritative ContractItem.bac rule used by EVM, including
+    # planned_quantity × unit_price when explicit amounts are absent.
+    bac = getattr(item, "bac", None)
+    if bac is not None:
+        return _f(bac)
     if getattr(item, "adjusted_amount", None) is not None:
         return _f(item.adjusted_amount)
     return _f(getattr(item, "original_amount", None))

@@ -1,0 +1,83 @@
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
+
+from pms_app.utils.evm import EVMResult, aggregate_evm, generate_s_curve
+
+
+def test_aggregate_evm_does_not_report_partial_planned_value():
+    first = EVMResult(bac=Decimal("100"), ev=Decimal("50"), ac=Decimal("40"), pv=Decimal("60"))
+    second = EVMResult(bac=Decimal("100"), ev=Decimal("20"), ac=Decimal("30"), pv=None)
+
+    result = aggregate_evm([first, second])
+
+    assert result.bac == Decimal("200")
+    assert result.ev == Decimal("70")
+    assert result.pv is None
+    assert result.sv is None
+    assert result.spi is None
+
+
+def test_s_curve_does_not_invent_historical_actual_ev_or_cost():
+    item = SimpleNamespace(
+        bac=Decimal("100"),
+        adjusted_amount=Decimal("100"),
+        original_amount=Decimal("100"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("60"),
+        baseline_start_date=date(2024, 1, 1),
+        baseline_end_date=date(2024, 4, 30),
+        actual_start_date=date(2024, 1, 10),
+    )
+    contract = SimpleNamespace(items=[item])
+    project = SimpleNamespace(
+        contracts=[contract],
+        start_date=date(2024, 1, 1),
+        finish_date=date(2024, 4, 30),
+        baseline_start_date=date(2024, 1, 1),
+        baseline_finish_date=date(2024, 4, 30),
+        data_date=date(2024, 3, 15),
+    )
+
+    curve = generate_s_curve(project, as_of=date(2024, 3, 15), jalali_labels=False)
+    before = [i for i, value in enumerate(curve.dates) if value < "2024-03-15"]
+    data_date_index = curve.dates.index("2024-03-15")
+
+    assert before
+    assert all(curve.ev[i] is None and curve.ac[i] is None for i in before)
+    assert curve.ev[data_date_index] == 50.0
+    assert curve.ac[data_date_index] == 60.0
+
+
+def test_cpi_and_eac_remain_undefined_when_no_actual_cost_exists():
+    from pms_app.utils.evm import calculate_item_evm
+
+    result = calculate_item_evm(
+        bac=1000,
+        progress_percent=0,
+        actual_cost=0,
+        planned_progress_percent=0,
+    )
+
+    assert result.cpi is None
+    assert result.eac is None
+
+
+def test_empty_contract_does_not_hide_project_planned_value():
+    from pms_app.utils.evm import project_evm
+
+    item = SimpleNamespace(
+        bac=Decimal("100"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("40"),
+        planned_progress_percentage=Decimal("60"),
+        baseline_start_date=None,
+        baseline_end_date=None,
+        weight_factor=None,
+    )
+    project = SimpleNamespace(contracts=[SimpleNamespace(items=[item]), SimpleNamespace(items=[])])
+
+    result = project_evm(project)
+
+    assert result.pv == Decimal("60.00")
+    assert result.spi is not None

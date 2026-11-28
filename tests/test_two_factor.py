@@ -115,23 +115,28 @@ def test_enable_2fa_shows_qr_and_confirms(client, db_session):
     assert "Google Authenticator" in html
     assert "Microsoft Authenticator" in html
 
+    # The pending TOTP secret belongs in the database, never the signed cookie session.
     with client.session_transaction() as sess:
-        secret = sess.get("2fa_secret")
+        assert sess.get("2fa_secret") is None
+
+    db_session.refresh(user)
+    secret = user.two_fa_secret
     assert secret
+
     code = pyotp.TOTP(secret).now()
     response = client.post("/enable-2fa", data={"otp_code": code}, follow_redirects=False)
-    assert response.status_code in (301, 302)
-    assert "/enable-2fa/backup-codes" in response.headers.get("Location", "")
+    assert response.status_code == 200
+    assert "کدهای پشتیبان" in response.get_data(as_text=True)
 
-    backup_page = client.get("/enable-2fa/backup-codes")
-    assert backup_page.status_code == 200
-    assert "کدهای پشتیبان" in backup_page.get_data(as_text=True)
+    # Backup codes are one-time output and must not be retrievable on a later request.
+    backup_page = client.get("/enable-2fa/backup-codes", follow_redirects=False)
+    assert backup_page.status_code in (301, 302)
+    assert "/change-password" in backup_page.headers.get("Location", "")
 
-    refreshed = db_session.get(User, user.id)
-    db_session.refresh(refreshed)
-    assert refreshed.two_fa_enabled is True
-    assert refreshed.two_fa_secret == secret
-    assert refreshed.two_fa_backup_hashes
+    db_session.refresh(user)
+    assert user.two_fa_enabled is True
+    assert user.two_fa_secret == secret
+    assert user.two_fa_backup_hashes
 
 
 def test_disable_2fa_requires_password(client, db_session):

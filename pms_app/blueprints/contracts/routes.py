@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pms_app.extensions import db
 from pms_app.models.contract import Contract
 from pms_app.utils.entitlements import can_create
-from pms_app.utils.security import ensure_rbac_seed, permission_required
+from pms_app.utils.security import permission_required
 from pms_app.utils.progress import contract_progress
 from pms_app.utils.access import get_contract_or_403, get_project_or_403
 
@@ -28,7 +28,6 @@ def _reject_inactive_users():
 @bp.before_request
 @login_required
 def _contracts_guard():
-    ensure_rbac_seed(update_existing=True)
     inactive = _reject_inactive_users()
     if inactive is not None:
         return inactive

@@ -198,18 +198,26 @@ class User(db.Model, UserMixin):
 
     def can_access_project(self, project) -> bool:
         """
-        آیا کاربر اجازه دسترسی به این پروژه را دارد؟
+        آیا کاربر فعال اجازه دسترسی به این پروژه را دارد؟
         منطق اولویت‌دار:
-        1. Owner پلتفرم → همیشه بله
+        1. Owner فعال پلتفرم → همیشه بله
         2. اگر پروژه متعلق به شرکت کاربر نباشد → خیر
         3. Company Admin → بله (برای تمام پروژه‌های شرکت خودش)
         4. کاربران عادی → فقط اگر عضو پروژه باشند
         """
-        if not project or not project.company_id:
+        if not self.is_active or not project or not project.company_id:
             return False
 
         if self.is_owner:
             return True
+
+        # A suspended tenant must not retain access through active users or memberships.
+        user_company = self.company
+        project_company = getattr(project, "company", None)
+        if not user_company or not bool(getattr(user_company, "is_active", False)):
+            return False
+        if not project_company or not bool(getattr(project_company, "is_active", False)):
+            return False
 
         # پروژه باید متعلق به شرکت کاربر باشد
         if self.company_id != project.company_id:

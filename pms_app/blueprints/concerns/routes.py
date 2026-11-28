@@ -20,7 +20,6 @@ from pms_app.utils.notify import (
     notify_concern_escalated,
     notify_concern_status,
 )
-from pms_app.utils.security import ensure_rbac_seed
 
 from . import bp
 from .forms import ConcernCommentForm, ConcernForm, ConcernStatusForm
@@ -92,7 +91,6 @@ def get_concern_or_403(concern_id: int) -> Concern:
 @bp.before_request
 @login_required
 def _guard():
-    ensure_rbac_seed(update_existing=True)
     if not getattr(current_user, "is_active", True):
         flash("حساب شما غیرفعال است.", "danger")
         return redirect(url_for("main.dashboard"))

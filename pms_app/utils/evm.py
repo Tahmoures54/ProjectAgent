@@ -105,7 +105,8 @@ def calculate_item_evm(
     cv = _q(ev - ac_d)
     sv = _q(ev - pv) if pv is not None else None
 
-    cpi = _safe_div(ev, ac_d) if ac_d > 0 else (Decimal("1") if ev == 0 else None)
+    # CPI is undefined when no actual cost has been recorded; do not invent 1.0.
+    cpi = _safe_div(ev, ac_d) if ac_d > 0 else None
     spi = _safe_div(ev, pv) if pv and pv > 0 else None
 
     eac = None
@@ -146,10 +147,10 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
     total_ev = sum((r.ev for r in results), Decimal("0"))
     total_ac = sum((r.ac for r in results), Decimal("0"))
 
+    # Partial PV totals are misleading: require a planned-value basis for every result.
     total_pv = None
-    pvs = [r.pv for r in results if r.pv is not None]
-    if pvs:
-        total_pv = sum(pvs, Decimal("0"))
+    if all(r.pv is not None for r in results):
+        total_pv = sum((r.pv for r in results), Decimal("0"))
 
     percent = Decimal("0")
     if total_bac > 0:
@@ -220,18 +221,21 @@ def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
 
 
 def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
+    # Aggregate actual work items directly. Empty contracts carry no EVM basis
+    # and must not make an otherwise complete project PV appear incomplete.
     results = []
     for contract in getattr(project, "contracts", []):
-        results.append(contract_evm(contract, as_of=as_of))
+        for item in getattr(contract, "items", []) or []:
+            results.append(item_evm(item, as_of=as_of))
     return aggregate_evm(results)
 
 
 @dataclass
 class SCurveData:
     labels: List[str] = field(default_factory=list)
-    pv: List[float] = field(default_factory=list)
-    ev: List[float] = field(default_factory=list)
-    ac: List[float] = field(default_factory=list)
+    pv: List[Optional[float]] = field(default_factory=list)
+    ev: List[Optional[float]] = field(default_factory=list)
+    ac: List[Optional[float]] = field(default_factory=list)
     dates: List[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -337,6 +341,8 @@ def generate_s_curve(
 
     if not points:
         points = [as_of]
+    # Actual historical snapshots are not stored; include the data date explicitly.
+    points = sorted(set(points + [as_of]))
 
     item_data = []
     for it in items:
@@ -366,23 +372,24 @@ def generate_s_curve(
     ev_series = []
     ac_series = []
     date_strs = []
+    current_ev = sum((d["ev_final"] for d in item_data), Decimal("0"))
+    current_ac = sum((d["ac_final"] for d in item_data), Decimal("0"))
 
     for pt in points:
         cum_pv = Decimal("0")
-        cum_ev = Decimal("0")
-        cum_ac = Decimal("0")
-
         for d in item_data:
             cum_pv += _linear_cum(d["bac"], d["b_start"], d["b_end"], pt)
-            ref_date = min(pt, as_of)
-            cum_ev += _linear_cum(d["ev_final"], d["a_start"], as_of, ref_date)
-            cum_ac += _linear_cum(d["ac_final"], d["a_start"], as_of, ref_date)
 
         labels.append(_jalali_label(pt) if jalali_labels else pt.strftime("%Y-%m"))
         date_strs.append(pt.isoformat())
         pv_series.append(float(_q(cum_pv)))
-        ev_series.append(float(_q(cum_ev)))
-        ac_series.append(float(_q(cum_ac)))
+        if pt < as_of:
+            # No dated actual history exists in the source data.
+            ev_series.append(None)
+            ac_series.append(None)
+        else:
+            ev_series.append(float(_q(current_ev)))
+            ac_series.append(float(_q(current_ac)))
 
     return SCurveData(
         labels=labels,
