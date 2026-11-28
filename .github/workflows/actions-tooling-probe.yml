@@ -1,0 +1,23 @@
+name: Actions Tooling Probe
+
+on:
+  push:
+    branches:
+      - audit/critical-hardening-2026-11
+    paths:
+      - .github/workflows/actions-tooling-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify Python
+        run: python --version
