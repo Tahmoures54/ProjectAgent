@@ -24,7 +24,6 @@ from pms_app.models.project import Project
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.excel_io import workbook_to_bytes, xlsx_response
 from pms_app.utils.notify import notify_daily_report_decision, notify_daily_report_submitted
-from pms_app.utils.security import ensure_rbac_seed
 from pms_app.utils.access import (
     current_company_id as _company_id,
     get_project_or_403,
@@ -307,7 +306,6 @@ def get_report_or_403(report_id: int) -> DailyReport:
 @bp.before_request
 @login_required
 def _guard():
-    ensure_rbac_seed(update_existing=True)
     if not getattr(current_user, "is_active", True):
         flash("حساب شما غیرفعال است.", "danger")
         return redirect(url_for("main.dashboard"))
