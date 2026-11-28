@@ -801,7 +801,14 @@ def webhook():
     if receipt and receipt.status == "processed":
         return ("already processed", 200)
     if receipt and receipt.status == "processing":
-        return ("event processing", 409)
+        # Recover a claim abandoned by a worker crash. Fresh claims remain
+        # protected from concurrent duplicate deliveries.
+        received_at = receipt.received_at
+        if received_at and received_at > datetime.utcnow() - timedelta(minutes=10):
+            return ("event processing", 409)
+        receipt.status = "failed"
+        receipt.error = "Recovered stale processing claim"
+        db.session.commit()
 
     try:
         if receipt is None:
