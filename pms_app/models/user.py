@@ -211,6 +211,14 @@ class User(db.Model, UserMixin):
         if self.is_owner:
             return True
 
+        # A suspended tenant must not retain access through active users or memberships.
+        user_company = self.company
+        project_company = getattr(project, "company", None)
+        if not user_company or not bool(getattr(user_company, "is_active", False)):
+            return False
+        if not project_company or not bool(getattr(project_company, "is_active", False)):
+            return False
+
         # پروژه باید متعلق به شرکت کاربر باشد
         if self.company_id != project.company_id:
             return False
