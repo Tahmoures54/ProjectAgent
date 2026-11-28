@@ -6,17 +6,17 @@ manual `ALTER TABLE` statements in production or on Vercel.
 
 ## Release procedure
 
-1. Back up the production PostgreSQL database.
-2. Deploy the code revision to a migration job/environment with the same
-   `DATABASE_URL` (or `POSTGRES_URL`) and required application environment.
+1. Take and verify a restorable backup of the production database.
+2. Deploy the target code revision to a controlled migration job/environment
+   with the same `DATABASE_URL` (or `POSTGRES_URL`) and required application
+   environment.
 3. Run:
 
    ```bash
    flask --app app db upgrade
    ```
 
-4. Confirm the command exits successfully and inspect the `alembic_version`
-   table.
+4. Confirm the command exits successfully and inspect `alembic_version`.
 5. Deploy/route traffic to the application revision.
 
 Do not run schema migrations independently from multiple application workers.
@@ -26,10 +26,38 @@ serverless request or cold-start path.
 
 ## Fresh database
 
-The initial Alembic revision creates the schema from the application's SQLAlchemy
-metadata. Later revisions are guarded so they can safely run after the baseline
-on clean installations. Existing databases already stamped at the baseline are
-not recreated by Alembic.
+The initial revision creates the complete schema from SQLAlchemy metadata.
+It only runs when no application tables exist. Later revisions are guarded
+against duplicate tables/columns/indexes. Downgrades intentionally preserve
+operational tables and EPC data.
+
+## Existing database without Alembic history (important)
+
+Do not run `flask db upgrade` blindly against an existing, unversioned database.
+The baseline now stops with an explicit error if it finds application tables.
+This is intentional: SQLAlchemy `create_all(checkfirst=True)` creates missing
+tables but does not add missing columns to existing tables, so it cannot prove
+that a legacy schema is current.
+
+For a legacy database:
+
+1. Take a verified backup and test restoration.
+2. Inspect the live schema and compare every table/column/index with the
+   application models and all revisions in `migrations/versions`.
+3. If and only if the schema is already equivalent to the schema represented
+   by the baseline, adopt it with:
+
+   ```bash
+   flask --app app db stamp eb596cd712d0
+   flask --app app db upgrade
+   ```
+
+4. If it is not equivalent, do not stamp it. Prepare and test a dedicated
+   forward-only reconciliation migration for that exact database state first.
+
+Never use `stamp` as a repair command or against an unverified production DB.
+Do not run `db downgrade` in production as a rollback strategy; restore a
+verified backup or deploy a forward fix instead.
 
 ## Local development
 
