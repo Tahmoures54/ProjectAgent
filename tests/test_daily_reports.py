@@ -172,7 +172,7 @@ def test_daily_report_excel_template_and_import(client, db_session):
     assert "گزارش روزانه" in wb.sheetnames
     assert "مهندسی" in wb.sheetnames
     progress_ws = wb["پیشرفت"]
-    assert list(progress_ws.iter_rows(min_row=1, max_row=1, values_only=True))[0] == ["تاریخ", "شناسه آیتم", "کد WBS", "درصد پیشرفت", "مقدار انجام‌شده", "لوکیشن", "تگ سازه", "یادداشت"]
+    assert list(progress_ws.iter_rows(min_row=1, max_row=1, values_only=True))[0] == ("تاریخ", "شناسه آیتم", "کد WBS", "درصد پیشرفت", "مقدار انجام‌شده", "لوکیشن", "تگ سازه", "یادداشت")
 
     out = Workbook()
     ws = out.active
@@ -353,7 +353,7 @@ def test_progress_traceability_flags_decrease_and_large_jump(client, db_session)
     reports = []
     for idx, progress in enumerate((40, 30, 70), start=1):
         report = DailyReport(
-            company_id=company.id, project_id=project.id, report_date=date.today(),
+            company_id=company.id, project_id=project.id, report_date=date.today() - timedelta(days=idx),
             submitted_by_id=admin.id, status="approved", progress_applied=True,
             progress_updates=[],
         )
@@ -416,7 +416,7 @@ def test_progress_traceability_quality_filters_keep_true_delta(client, db_sessio
 
     for idx, progress in enumerate((40, 30, 70), start=1):
         report = DailyReport(
-            company_id=company.id, project_id=project.id, report_date=date.today(),
+            company_id=company.id, project_id=project.id, report_date=date.today() - timedelta(days=idx),
             submitted_by_id=admin.id, status="approved", progress_applied=True,
             progress_updates=[],
         )
@@ -557,15 +557,17 @@ def test_progress_traceability_excel_export_preserves_filters_and_scope(client, 
     assert rows[1][5] == "Unit-3 / Grid A4"
     assert rows[1][6] == "ST-01"
     assert rows[1][11] == "Foundation"
-    assert rows[1][12] == ""
+    assert rows[1][12] in (None, "")
     assert rows[1][13] == "اولین ثبت"
 
+    # A second submitter avoids violating the project's one-report-per-user-per-day rule.
+    admin2 = _user(db_session, "trace_admin2", "company_admin", company.id)
     # A second record verifies delta/quality classification.
     report2 = DailyReport(
         company_id=company.id,
         project_id=project.id,
         report_date=date.today(),
-        submitted_by_id=admin.id,
+        submitted_by_id=admin2.id,
         status="approved",
         progress_applied=True,
         progress_updates=[],
