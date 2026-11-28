@@ -47,3 +47,17 @@ def test_s_curve_does_not_invent_historical_actual_ev_or_cost():
     assert all(curve.ev[i] is None and curve.ac[i] is None for i in before)
     assert curve.ev[data_date_index] == 50.0
     assert curve.ac[data_date_index] == 60.0
+
+
+def test_cpi_and_eac_remain_undefined_when_no_actual_cost_exists():
+    from pms_app.utils.evm import calculate_item_evm
+
+    result = calculate_item_evm(
+        bac=1000,
+        progress_percent=0,
+        actual_cost=0,
+        planned_progress_percent=0,
+    )
+
+    assert result.cpi is None
+    assert result.eac is None
