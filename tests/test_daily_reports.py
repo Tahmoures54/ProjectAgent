@@ -396,7 +396,7 @@ def test_progress_traceability_flags_decrease_and_large_jump(client, db_session)
     assert exported_rows[1][13] == "مشکوک"
     assert exported_rows[2][12] == -10
     assert exported_rows[2][13] == "مشکوک"
-    assert exported_rows[3][12] == 40
+    assert exported_rows[3][12] is None  # first chronological sample has no prior delta
     assert exported_rows[3][13] == "مشکوک"
 
 
