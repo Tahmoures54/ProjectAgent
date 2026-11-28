@@ -1,0 +1,81 @@
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ALEMBIC_INI = ROOT / "migrations" / "alembic.ini"
+
+
+def _alembic_config(database_url: str) -> Config:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    return config
+
+
+def test_fresh_database_upgrades_to_head(tmp_path):
+    database_path = tmp_path / "fresh.sqlite"
+    config = _alembic_config(f"sqlite:///{database_path.as_posix()}")
+
+    command.upgrade(config, "head")
+
+    engine = create_engine(f"sqlite:///{database_path.as_posix()}")
+    try:
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+        assert {
+            "users",
+            "companies",
+            "projects",
+            "daily_reports",
+            "daily_report_history",
+            "concerns",
+            "concern_comments",
+            "concern_history",
+            "alembic_version",
+        }.issubset(tables)
+
+        user_columns = {column["name"] for column in inspector.get_columns("users")}
+        assert {"two_fa_enabled", "two_fa_secret", "two_fa_backup_hashes"}.issubset(user_columns)
+
+        report_columns = {column["name"] for column in inspector.get_columns("daily_reports")}
+        assert {
+            "epc_phase",
+            "work_area",
+            "shift",
+            "lost_time_hours",
+            "materials_received",
+            "engineering_outputs",
+        }.issubset(report_columns)
+
+        indexes = {index["name"] for index in inspector.get_indexes("daily_reports")}
+        assert "ix_daily_reports_epc_phase" in indexes
+
+        with engine.connect() as connection:
+            revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert revision == "e4c9d7a2b1f0"
+    finally:
+        engine.dispose()
+
+
+def test_unversioned_legacy_database_fails_closed(tmp_path):
+    database_path = tmp_path / "legacy.sqlite"
+    engine = create_engine(f"sqlite:///{database_path.as_posix()}")
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE legacy_business_data (id INTEGER PRIMARY KEY)"))
+    finally:
+        engine.dispose()
+
+    config = _alembic_config(f"sqlite:///{database_path.as_posix()}")
+    with pytest.raises(RuntimeError, match="non-empty, unversioned database"):
+        command.upgrade(config, "head")
+
+    engine = create_engine(f"sqlite:///{database_path.as_posix()}")
+    try:
+        assert "legacy_business_data" in inspect(engine).get_table_names()
+    finally:
+        engine.dispose()
