@@ -10,6 +10,7 @@ from pms_app.models.action_item import ActionItem
 from pms_app.models.daily_report import DailyReportProgress
 from pms_app.models.item import ContractItem
 from pms_app.models.project import Project
+from pms_app.models.user import User
 from pms_app.utils.access import current_company_id as _company_id
 
 from . import bp
@@ -55,6 +56,17 @@ def control_alert_action():
         abort(403)
     if not can_manage_project_reports(project):
         abort(403)
+
+    # Never allow an alert action to assign work to an inactive or
+    # cross-tenant user, even if a forged form submits an arbitrary user ID.
+    if assignee_id:
+        assignee = User.query.filter_by(
+            id=assignee_id,
+            company_id=project.company_id,
+            is_active=True,
+        ).first()
+        if not assignee or not assignee.can_access_project(project):
+            abort(400)
 
     row = DailyReportProgress.query.filter_by(id=row_id, project_id=project_id).first_or_404()
     action = _action_for(alert_type, row.id, project.id)
