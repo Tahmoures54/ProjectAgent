@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import func
 
 from pms_app.extensions import db
 from pms_app.models.action_item import ActionItem
@@ -149,14 +150,32 @@ def control_alerts():
     if project_id:
         query = query.filter(DailyReportProgress.project_id == project_id)
 
-    rows = query.order_by(
-        DailyReportProgress.project_id.asc(),
-        DailyReportProgress.contract_item_id.asc(),
-        DailyReportProgress.location.asc(),
-        DailyReportProgress.structure_tag.asc(),
-        DailyReportProgress.created_at.asc(),
-        DailyReportProgress.id.asc(),
-    ).limit(5000).all()
+    # Keep the two newest samples per scope. A global ascending LIMIT would
+    # silently discard recent progress once a project exceeded 5,000 rows,
+    # producing stale or incomplete control alerts.
+    ranked_rows = query.with_entities(
+        DailyReportProgress.id.label("progress_id"),
+        func.row_number().over(
+            partition_by=(
+                DailyReportProgress.project_id,
+                DailyReportProgress.contract_item_id,
+                func.coalesce(DailyReportProgress.location, ""),
+                func.coalesce(DailyReportProgress.structure_tag, ""),
+            ),
+            order_by=(
+                DailyReportProgress.created_at.desc(),
+                DailyReportProgress.id.desc(),
+            ),
+        ).label("scope_rank"),
+    ).subquery()
+
+    rows = (
+        DailyReportProgress.query
+        .join(ranked_rows, DailyReportProgress.id == ranked_rows.c.progress_id)
+        .filter(ranked_rows.c.scope_rank <= 2)
+        .order_by(DailyReportProgress.created_at.asc(), DailyReportProgress.id.asc())
+        .all()
+    )
 
     project_map = {p.id: p for p in projects}
     item_ids = {r.contract_item_id for r in rows if r.contract_item_id}
