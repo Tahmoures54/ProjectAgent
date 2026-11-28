@@ -270,7 +270,7 @@ def test_concerns_daily_reports_users_projects_isolated(client, db_session):
     assert client.get(f"/users/{admin_a.id}/edit").status_code in (403, 404)
 
 
-def test_progress_apply_ignores_other_company_items(db_session):
+def test_progress_apply_rejects_other_company_items_atomically(db_session):
     _, project_a, _, item_a = _company_project_contract(db_session, "PA")
     _, _, _, item_b = _company_project_contract(db_session, "PB")
     admin = _user(db_session, "prog_a", "company_admin", project_a.company_id)
@@ -301,8 +301,11 @@ def test_progress_apply_ignores_other_company_items(db_session):
     db_session.rollback()
     db_session.refresh(item_a)
     db_session.refresh(item_b)
+    db_session.refresh(report)
     assert float(item_a.actual_progress_percentage) == 10
     assert float(item_b.actual_progress_percentage) == 10
+    assert report.status == "submitted"
+    assert report.progress_applied is False
 
 
 def test_global_settings_are_owner_only(client, db_session):
