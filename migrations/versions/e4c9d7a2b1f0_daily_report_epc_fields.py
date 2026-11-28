@@ -1,4 +1,4 @@
-"""EPC fields on daily reports
+"""Ensure EPC fields and their index exist on daily reports.
 
 Revision ID: e4c9d7a2b1f0
 Revises: c7e4a19b2d80
@@ -21,35 +21,28 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
     if "daily_reports" not in set(inspector.get_table_names()):
         return
+
     columns = {col["name"] for col in inspector.get_columns("daily_reports")}
     if "epc_phase" not in columns:
         op.add_column("daily_reports", sa.Column("epc_phase", sa.String(length=40), nullable=True))
+
+    # Check the index independently: a prior partial migration may have added
+    # the column but failed before creating its index.
+    indexes = {idx["name"] for idx in sa.inspect(bind).get_indexes("daily_reports")}
+    if "ix_daily_reports_epc_phase" not in indexes:
         op.create_index("ix_daily_reports_epc_phase", "daily_reports", ["epc_phase"])
-    if "work_area" not in columns:
-        op.add_column("daily_reports", sa.Column("work_area", sa.String(length=120), nullable=True))
-    if "shift" not in columns:
-        op.add_column("daily_reports", sa.Column("shift", sa.String(length=30), nullable=True))
-    if "lost_time_hours" not in columns:
-        op.add_column("daily_reports", sa.Column("lost_time_hours", sa.Numeric(8, 2), nullable=True))
-    if "materials_received" not in columns:
-        op.add_column("daily_reports", sa.Column("materials_received", sa.JSON(), nullable=True))
-    if "engineering_outputs" not in columns:
-        op.add_column("daily_reports", sa.Column("engineering_outputs", sa.JSON(), nullable=True))
+
+    for name, column in (
+        ("work_area", sa.Column("work_area", sa.String(length=120), nullable=True)),
+        ("shift", sa.Column("shift", sa.String(length=30), nullable=True)),
+        ("lost_time_hours", sa.Column("lost_time_hours", sa.Numeric(8, 2), nullable=True)),
+        ("materials_received", sa.Column("materials_received", sa.JSON(), nullable=True)),
+        ("engineering_outputs", sa.Column("engineering_outputs", sa.JSON(), nullable=True)),
+    ):
+        if name not in columns:
+            op.add_column("daily_reports", column)
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    inspector = sa.inspect(bind)
-    if "daily_reports" not in set(inspector.get_table_names()):
-        return
-    columns = {col["name"] for col in inspector.get_columns("daily_reports")}
-    for name in (
-        "engineering_outputs",
-        "materials_received",
-        "lost_time_hours",
-        "shift",
-        "work_area",
-        "epc_phase",
-    ):
-        if name in columns:
-            op.drop_column("daily_reports", name)
+    # EPC reporting fields may contain live operational data; preserve them.
+    pass
