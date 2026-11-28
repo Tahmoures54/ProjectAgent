@@ -16,8 +16,10 @@ class _Item:
         self.wbs_code = kwargs.get("wbs_code")
         self.cbs_code = None
         self.l9_activity_name = None
-        self.adjusted_amount = kwargs.get("bac", 100)
-        self.original_amount = kwargs.get("bac", 100)
+        self.adjusted_amount = kwargs.get("adjusted_amount", kwargs.get("bac", 100))
+        self.original_amount = kwargs.get("original_amount", kwargs.get("bac", 100))
+        self.planned_quantity = kwargs.get("planned_quantity")
+        self.unit_price = kwargs.get("unit_price")
         self.actual_progress_percentage = kwargs.get("pct", 0)
         self.actual_cost = kwargs.get("ac", 0)
         self.epc_phase = kwargs.get("epc_phase")
@@ -45,3 +47,22 @@ def test_summarize_epc_and_progress_phases():
     assert summary["overall_pct"] > 0
     keys = {p["key"] for p in summary["phases"]}
     assert {"engineering", "procurement", "construction"} <= keys
+
+
+def test_progress_and_epc_use_quantity_times_unit_price_as_bac():
+    item = _Item(
+        title="Install pump",
+        adjusted_amount=None,
+        original_amount=None,
+        planned_quantity=10,
+        unit_price=25,
+        pct=40,
+    )
+
+    progress = summarize_items([item])
+    epc = summarize_epc_phases([item])
+
+    assert progress["bac_total"] == 250
+    assert progress["ev_total"] == 100
+    assert epc["by_key"]["construction"]["bac"] == 250
+    assert epc["by_key"]["construction"]["ev"] == 100
