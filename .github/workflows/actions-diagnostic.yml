@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   diagnostic:
-    name: Install project dependencies
+    name: Install and compile ProjectAgent
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,3 +26,5 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install pytest
+      - name: Compile project
+        run: python -m compileall -q app.py pms_app migrations scripts
