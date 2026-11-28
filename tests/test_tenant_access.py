@@ -19,7 +19,7 @@ def test_suspended_company_cannot_access_its_project(db_session):
     db_session.add(company)
     db_session.flush()
     user = User(email="tenant-user@example.test", password_hash="unused", company_id=company.id)
-    project = Project(company_id=company.id, project_name="Hidden project", project_code="H-1")
+    project = Project(company_id=company.id, project_name="Hidden project", project_code="H-1", industry="EPC", base_currency="USD")
     db_session.add_all([user, project])
     db_session.flush()
 
