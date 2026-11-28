@@ -19,8 +19,12 @@ permissions:
 
 jobs:
   test:
-    name: Python tests
+    name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     timeout-minutes: 20
     services:
       postgres:
@@ -46,7 +50,8 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
 
       - name: Install dependencies
         run: |
@@ -55,7 +60,7 @@ jobs:
           python -m pip install pytest
 
       - name: Compile Python modules
-        run: python -m compileall -q app.py pms_app migrations scripts
+        run: python -m compileall -q app.py pms_app migrations scripts tests
 
       - name: Run test suite
         env:
