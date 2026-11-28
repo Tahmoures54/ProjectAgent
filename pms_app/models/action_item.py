@@ -130,7 +130,7 @@ class ActionItem(db.Model):
 
     history = db.relationship(
         "ActionItemHistory",
-        back_populates="action",
+        back_populates="action_item",
         cascade="all, delete-orphan",
         order_by="ActionItemHistory.created_at.asc()",
         lazy="dynamic",
