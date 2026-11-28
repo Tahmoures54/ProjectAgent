@@ -268,12 +268,8 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
     if app.config.get("SERVERLESS_DB_MISSING"):
         return
 
-    from pms_app.config.database import is_vercel
-
     auto_flag = (os.getenv("PMS_AUTO_CREATE_DB") or "").strip().lower()
     force_auto = auto_flag in {"1", "true", "yes", "on"}
-    on_vercel = is_vercel()
-
     # Schema lifecycle belongs to Alembic in production, including Vercel.
     # Never run create_all()/ALTER TABLE during serverless cold starts.
     should_run = force_auto or (cfg != "production")
@@ -298,7 +294,7 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
                     sorted(existing_tables),
                 )
                 db.create_all()
-            elif missing and (force_auto or on_vercel):
+            elif missing and force_auto:
                 app.logger.warning(
                     "Creating missing tables %s (serverless/auto bootstrap).",
                     sorted(missing),
@@ -318,63 +314,6 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
         app.logger.exception("Failed to ensure DB schema / RBAC seed")
         if _is_debug(app):
             raise
-
-
-def _ensure_users_2fa_columns(db) -> None:
-    """Add TOTP columns on existing users tables (Vercel/local without Alembic)."""
-    from sqlalchemy import inspect as sa_inspect, text
-
-    inspector = sa_inspect(db.engine)
-    if "users" not in set(inspector.get_table_names()):
-        return
-    columns = {col["name"] for col in inspector.get_columns("users")}
-    dialect = db.engine.dialect.name
-    stmts = []
-    if "two_fa_enabled" not in columns:
-        if dialect == "sqlite":
-            stmts.append("ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN DEFAULT 0 NOT NULL")
-        else:
-            stmts.append("ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN NOT NULL DEFAULT FALSE")
-    if "two_fa_secret" not in columns:
-        stmts.append("ALTER TABLE users ADD COLUMN two_fa_secret VARCHAR(255)")
-    if "two_fa_backup_hashes" not in columns:
-        stmts.append("ALTER TABLE users ADD COLUMN two_fa_backup_hashes TEXT")
-    if not stmts:
-        return
-    with db.engine.begin() as conn:
-        for sql in stmts:
-            conn.execute(text(sql))
-
-
-def _ensure_daily_report_epc_columns(db) -> None:
-    """Add EPC daily-report columns on existing databases without Alembic."""
-    from sqlalchemy import inspect as sa_inspect, text
-
-    inspector = sa_inspect(db.engine)
-    if "daily_reports" not in set(inspector.get_table_names()):
-        return
-    columns = {col["name"] for col in inspector.get_columns("daily_reports")}
-    dialect = db.engine.dialect.name
-    json_type = "TEXT" if dialect == "sqlite" else "JSON"
-    numeric = "NUMERIC(8, 2)" if dialect != "sqlite" else "NUMERIC"
-    specs = [
-        ("epc_phase", "VARCHAR(40)"),
-        ("work_area", "VARCHAR(120)"),
-        ("shift", "VARCHAR(30)"),
-        ("lost_time_hours", numeric),
-        ("materials_received", json_type),
-        ("engineering_outputs", json_type),
-    ]
-    stmts = [
-        f"ALTER TABLE daily_reports ADD COLUMN {name} {ddl}"
-        for name, ddl in specs
-        if name not in columns
-    ]
-    if not stmts:
-        return
-    with db.engine.begin() as conn:
-        for sql in stmts:
-            conn.execute(text(sql))
 
 
 def _register_blueprints(app: Flask) -> None:
