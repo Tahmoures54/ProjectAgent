@@ -22,6 +22,7 @@ from pms_app.models.contract import Contract
 from pms_app.models.item import ContractItem
 from pms_app.utils.security import permission_required
 from pms_app.utils.access import get_contract_or_403, get_item_or_403
+from pms_app.utils.excel_io import validate_xlsx_upload, validate_workbook_dimensions
 from . import bp
 from .forms import DeleteForm, ItemForm, ImportExcelForm
 
@@ -193,7 +194,9 @@ def items_import(contract_id: int):
         return redirect(url_for("items.items", contract_id=contract_id))
 
     try:
-        wb = load_workbook(f, data_only=True)
+        validate_xlsx_upload(f)
+        wb = load_workbook(f, data_only=True, read_only=True, keep_links=False)
+        validate_workbook_dimensions(wb)
         ws = wb.active
         header_row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True))
         headers = [str(h).strip().lower() if h is not None else "" for h in header_row]
@@ -209,7 +212,9 @@ def items_import(contract_id: int):
         created = 0
         skipped = 0
 
-        for row in ws.iter_rows(min_row=2, values_only=True):
+        for row_number, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+            if row_number > 10001:
+                raise ValueError("تعداد ردیف‌های فایل اکسل بیش از حد مجاز است.")
             if not row or all(v is None or str(v).strip() == "" for v in row):
                 continue
 
