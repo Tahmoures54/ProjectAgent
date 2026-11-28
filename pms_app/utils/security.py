@@ -209,7 +209,7 @@ def permission_required(
 
 
 def ensure_rbac_seed(
-    *, update_existing: bool = True, force_update_permissions: bool = True
+    *, update_existing: bool = False, force_update_permissions: bool = False
 ) -> None:
     """
     Ensure base RBAC roles exist in the database.
@@ -239,8 +239,13 @@ def ensure_rbac_seed(
                 if update_existing:
                     role.title = role_data.get("title") or role.title
                     role.description = role_data.get("description") or role.description
-                    if force_update_permissions or not role.permissions:
-                        role.permissions = permissions
+                # Never overwrite operator-managed permissions during routine
+                # startup or requests. Explicit migrations/admin workflows may
+                # opt in to force_update_permissions.
+                if force_update_permissions:
+                    role.permissions = permissions
+                elif not role.permissions:
+                    role.permissions = permissions
 
         db.session.commit()
         current_app.logger.info("RBAC seed/update completed successfully")
