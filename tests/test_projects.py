@@ -131,7 +131,7 @@ def test_action_item_workflow_history_records_status_changes(app, db_session):
     company = Company(name="Audit Co")
     db_session.add(company)
     db_session.flush()
-    project = Project(name="Audit Project", company_id=company.id)
+    project = Project(company_id=company.id, project_code="AUDIT-PRJ", project_name="Audit Project", industry="construction", base_currency="IRR", status="active")
     db_session.add(project)
     db_session.flush()
     user = User(email="audit@example.com", company_id=company.id)
