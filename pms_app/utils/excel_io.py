@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from pms_app.utils.jalali import parse_jalali_to_gregorian
@@ -30,6 +31,60 @@ def require_openpyxl():
         }
     except ImportError:
         return None
+
+
+def validate_xlsx_upload(file_storage, *, max_bytes: int = 10 * 1024 * 1024) -> int:
+    """Validate an uploaded XLSX container before passing it to openpyxl."""
+    if file_storage is None:
+        raise ValueError("فایل اکسل انتخاب نشده است.")
+    filename = str(getattr(file_storage, "filename", "") or "").lower()
+    if not filename.endswith(".xlsx"):
+        raise ValueError("فقط فایل استاندارد XLSX پذیرفته می‌شود.")
+
+    stream = getattr(file_storage, "stream", file_storage)
+    try:
+        original_position = stream.tell()
+        stream.seek(0, 2)
+        size = stream.tell()
+        stream.seek(0)
+        if size <= 0 or size > max_bytes:
+            raise ValueError("حجم فایل اکسل خالی یا بیشتر از حد مجاز ۱۰ مگابایت است.")
+
+        with ZipFile(stream) as archive:
+            infos = archive.infolist()
+            names = {info.filename for info in infos}
+            if len(infos) > 250 or "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
+                raise ValueError("ساختار فایل XLSX معتبر نیست.")
+            expanded_size = sum(info.file_size for info in infos)
+            if expanded_size > 50 * 1024 * 1024:
+                raise ValueError("حجم بازشده فایل اکسل بیش از حد مجاز است.")
+            for info in infos:
+                if info.file_size > 0 and info.compress_size == 0:
+                    raise ValueError("ساختار فشرده‌سازی فایل اکسل معتبر نیست.")
+                if info.compress_size and info.file_size / info.compress_size > 200:
+                    raise ValueError("نسبت فشرده‌سازی فایل اکسل غیرمجاز است.")
+        stream.seek(0)
+        return size
+    except ValueError:
+        stream.seek(0)
+        raise
+    except (BadZipFile, OSError, EOFError) as exc:
+        stream.seek(0)
+        raise ValueError("فایل اکسل خراب یا غیرقابل‌خواندن است.") from exc
+    finally:
+        try:
+            stream.seek(0)
+        except Exception:
+            pass
+
+
+def validate_workbook_dimensions(workbook, *, max_sheets: int = 12, max_rows: int = 10001, max_columns: int = 80) -> None:
+    """Reject oversized worksheets before materializing rows in memory."""
+    if len(workbook.worksheets) > max_sheets:
+        raise ValueError("تعداد برگه‌های فایل اکسل بیش از حد مجاز است.")
+    for worksheet in workbook.worksheets:
+        if (worksheet.max_row or 0) > max_rows or (worksheet.max_column or 0) > max_columns:
+            raise ValueError("تعداد ردیف یا ستون فایل اکسل بیش از حد مجاز است.")
 
 
 def workbook_to_bytes(wb) -> bytes:
