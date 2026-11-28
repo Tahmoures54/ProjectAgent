@@ -105,7 +105,8 @@ def calculate_item_evm(
     cv = _q(ev - ac_d)
     sv = _q(ev - pv) if pv is not None else None
 
-    cpi = _safe_div(ev, ac_d) if ac_d > 0 else (Decimal("1") if ev == 0 else None)
+    # CPI is undefined when no actual cost has been recorded; do not invent 1.0.
+    cpi = _safe_div(ev, ac_d) if ac_d > 0 else None
     spi = _safe_div(ev, pv) if pv and pv > 0 else None
 
     eac = None
