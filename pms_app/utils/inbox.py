@@ -25,7 +25,7 @@ OPEN_CONCERN_STATUSES = ("open", "acknowledged", "in_progress", "escalated")
 def accessible_projects_query(user):
     """Projects the user is allowed to see (owner / company admin / membership)."""
     query = Project.query
-    if not user or not getattr(user, "is_authenticated", False):
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
         return query.filter(Project.id == -1)
     if getattr(user, "is_owner", False):
         return query
@@ -49,7 +49,7 @@ def accessible_project_ids(user) -> List[int]:
 def visible_concerns_query(user):
     """Concerns the user may view, matching concerns blueprint visibility rules."""
     query = Concern.query
-    if not user or not getattr(user, "is_authenticated", False):
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
         return query.filter(Concern.id == -1)
     if getattr(user, "is_owner", False):
         return query
@@ -97,7 +97,7 @@ def visible_concerns_query(user):
 
 def scoped_daily_reports_query(user):
     query = DailyReport.query
-    if not user or not getattr(user, "is_authenticated", False):
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
         return query.filter(DailyReport.id == -1)
     if getattr(user, "is_owner", False):
         return query
