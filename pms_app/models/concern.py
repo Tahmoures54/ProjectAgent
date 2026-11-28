@@ -270,7 +270,7 @@ class Concern(db.Model):
 
     def can_view(self, user) -> bool:
         """بررسی دسترسی مشاهده بر اساس visibility و نقش."""
-        if not user or not getattr(user, "is_authenticated", False):
+        if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
             return False
         if getattr(user, "is_owner", False):
             return True
