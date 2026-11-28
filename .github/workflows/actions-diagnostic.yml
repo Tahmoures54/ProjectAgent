@@ -1,0 +1,25 @@
+name: Actions Diagnostic
+
+on:
+  push:
+    branches:
+      - audit/critical-hardening-2026-11
+    paths:
+      - .github/workflows/actions-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    name: Verify GitHub Actions runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm workflow execution
+        run: |
+          echo "GitHub Actions runner started successfully."
+          echo "Repository: ${GITHUB_REPOSITORY}"
+          echo "Ref: ${GITHUB_REF}"
+          echo "Commit: ${GITHUB_SHA}"
