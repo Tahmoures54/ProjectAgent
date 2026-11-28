@@ -238,11 +238,15 @@ def enable_2fa():
         return redirect(url_for("auth.change_password"))
 
     form = OTPForm()
-    secret = session.get("2fa_secret") or generate_totp_secret()
+    # The Flask cookie session is signed, not encrypted. Never place a TOTP
+    # secret in it: persist the pending secret in the user's database row.
+    secret = current_user.two_fa_secret or generate_totp_secret()
     if not secret:
         flash("ساخت کلید Authenticator ممکن نشد.", "danger")
         return redirect(url_for("auth.change_password"))
-    session["2fa_secret"] = secret
+    if current_user.two_fa_secret != secret:
+        current_user.two_fa_secret = secret
+        db.session.commit()
 
     issuer = current_app.config.get("APP_NAME", "Project Agent")
     account = current_user.email or f"user-{current_user.id}"
@@ -266,7 +270,6 @@ def enable_2fa():
         current_user.two_fa_enabled = True
         current_user.two_fa_backup_hashes = hash_backup_codes(backup_codes)
         db.session.commit()
-        session.pop("2fa_secret", None)
         session["2fa_backup_plain"] = backup_codes
         flash("احراز هویت دو مرحله‌ای فعال شد. کدهای پشتیبان را در جای امن ذخیره کنید.", "success")
         return redirect(url_for("auth.two_fa_backup_codes"))
@@ -302,7 +305,6 @@ def disable_2fa():
     current_user.two_fa_secret = None
     current_user.two_fa_backup_hashes = None
     db.session.commit()
-    session.pop("2fa_secret", None)
     session.pop("2fa_backup_plain", None)
     flash("احراز هویت دو مرحله‌ای غیرفعال شد.", "info")
     return redirect(url_for("auth.change_password"))
@@ -310,7 +312,7 @@ def disable_2fa():
 
 @bp.route("/logout")
 def logout():
-    for key in ("pre_2fa_user_id", "pre_2fa_remember", "pre_2fa_next", "2fa_secret", "2fa_failures", "2fa_backup_plain"):
+    for key in ("pre_2fa_user_id", "pre_2fa_remember", "pre_2fa_next", "2fa_failures", "2fa_backup_plain"):
         session.pop(key, None)
 
     if current_user.is_authenticated:
