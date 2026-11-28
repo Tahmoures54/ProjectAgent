@@ -221,9 +221,12 @@ def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
 
 
 def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
+    # Aggregate actual work items directly. Empty contracts carry no EVM basis
+    # and must not make an otherwise complete project PV appear incomplete.
     results = []
     for contract in getattr(project, "contracts", []):
-        results.append(contract_evm(contract, as_of=as_of))
+        for item in getattr(contract, "items", []) or []:
+            results.append(item_evm(item, as_of=as_of))
     return aggregate_evm(results)
 
 
