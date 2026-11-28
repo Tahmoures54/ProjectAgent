@@ -9,6 +9,8 @@ def test_submitted_daily_report_does_not_change_item_progress(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-1", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C1", contract_title="C1", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=10,
@@ -28,6 +30,8 @@ def test_final_report_progress_changes_evm(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-2", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C2", contract_title="C2", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=10,
@@ -51,6 +55,8 @@ def test_approved_daily_report_cannot_regress_progress(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-3", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C3", contract_title="C3", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=60,
@@ -75,6 +81,8 @@ def test_daily_report_progress_is_clamped_to_zero_and_hundred(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-4", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C4", contract_title="C4", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=0,
@@ -98,6 +106,8 @@ def test_daily_report_cannot_be_approved_twice(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-5", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C5", contract_title="C5", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20,
@@ -131,6 +141,8 @@ def test_approved_report_without_progress_application_is_explicit(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-6", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C6", contract_title="C6", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20,
@@ -160,6 +172,8 @@ def test_approved_report_progress_can_be_applied_later(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-7", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C7", contract_title="C7", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20,
@@ -192,6 +206,8 @@ def test_apply_approved_progress_requires_approved_status(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-8", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     report = DailyReport(company_id=company.id, project_id=project.id, submitted_by_id=1,
                          report_date=date.today(), status="submitted",
                          progress_updates=[])
@@ -211,6 +227,8 @@ def test_daily_report_progress_batch_is_atomic_on_invalid_item(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-9", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C9", contract_title="C9", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20)
@@ -245,6 +263,8 @@ def test_daily_report_progress_rejects_duplicate_item_ids(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-10", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C10", contract_title="C10", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20)
@@ -278,6 +298,8 @@ def test_daily_report_progress_rejects_invalid_quantity(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-11", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="C11", contract_title="C11", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Work", description="Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=20,
@@ -310,6 +332,8 @@ def test_daily_report_progress_requires_location_or_structure_tag(db_session):
     db_session.add(company)
     db_session.flush()
     project = Project(company_id=company.id, project_code="EVM-LOC", project_name="EVM", industry="construction", base_currency="IRR", status="active")
+    db_session.add(project)
+    db_session.flush()
     contract = Contract(project_id=project.id, company_id=company.id, contract_number="CL", contract_title="CL", contract_type="EPC", pricing_model="lumpsum", currency="IRR")
     item = ContractItem(contract=contract, company_id=company.id, title="Tagged Work", description="Tagged Work",
                         original_amount=1000, adjusted_amount=1000, actual_progress_percentage=10)
