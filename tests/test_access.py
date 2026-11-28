@@ -283,8 +283,8 @@ def test_progress_apply_ignores_other_company_items(db_session):
         status="submitted",
         submitted_by_id=admin.id,
         progress_updates=[
-            {"contract_item_id": item_a.id, "progress_percent": 40},
-            {"contract_item_id": item_b.id, "progress_percent": 99},
+            {"contract_item_id": item_a.id, "progress_percent": 40, "location": "Area A"},
+            {"contract_item_id": item_b.id, "progress_percent": 99, "location": "Area B"},
         ],
     )
     db_session.add(report)
