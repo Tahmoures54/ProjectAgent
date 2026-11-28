@@ -133,6 +133,8 @@ def _parse_structured(raw: str, kind: str) -> List[dict]:
                             "contract_item_id": _safe_int(it.get("contract_item_id") or it.get("id")),
                             "progress_percent": _safe_float(it.get("progress_percent")),
                             "quantity_done": _safe_float(it.get("quantity_done")),
+                            "location": str(it.get("location") or it.get("work_area") or "").strip(),
+                            "structure_tag": str(it.get("structure_tag") or it.get("tag") or "").strip(),
                             "notes": it.get("notes") or "",
                             "wbs_code": it.get("wbs_code") or "",
                         }
