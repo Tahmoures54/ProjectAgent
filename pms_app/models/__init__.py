@@ -15,6 +15,7 @@ from .item import ContractItem  # noqa: F401
 from .report import Report  # noqa: F401
 from .sms_log import SMSLog  # noqa: F401
 from .subscription import Subscription  # noqa: F401
+from .stripe_webhook_event import StripeWebhookEvent  # noqa: F401
 from .action_item import ActionItem  # noqa: F401
 from .daily_report import DailyReport, DailyReportHistory  # noqa: F401
 from .concern import Concern, ConcernComment, ConcernHistory  # noqa: F401
@@ -32,6 +33,7 @@ __all__ = [
     "Report",
     "SMSLog",
     "Subscription",
+    "StripeWebhookEvent",
     "ActionItem",
     "DailyReport",
     "DailyReportHistory",
