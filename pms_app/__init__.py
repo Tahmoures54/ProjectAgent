@@ -259,8 +259,8 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
     Bootstrap an empty database for local/dev.
 
     Schema changes on an existing database must go through Alembic.
-    Production never auto-creates unless PMS_AUTO_CREATE_DB=1 — except on
-    Vercel, where an empty or incomplete Postgres must still boot signup.
+    Production never auto-creates unless PMS_AUTO_CREATE_DB=1. Production
+    schema changes must be applied explicitly with Flask-Migrate/Alembic.
     """
     if app.config.get("TESTING") is True:
         return
@@ -274,7 +274,9 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
     force_auto = auto_flag in {"1", "true", "yes", "on"}
     on_vercel = is_vercel()
 
-    should_run = force_auto or (cfg != "production") or on_vercel
+    # Schema lifecycle belongs to Alembic in production, including Vercel.
+    # Never run create_all()/ALTER TABLE during serverless cold starts.
+    should_run = force_auto or (cfg != "production")
     if not should_run:
         return
 
@@ -308,9 +310,9 @@ def _ensure_db_schema_and_seed(app: Flask, *, cfg: str) -> None:
                     sorted(missing),
                 )
 
-            _ensure_users_2fa_columns(db)
-            _ensure_daily_report_epc_columns(db)
-            ensure_rbac_seed()
+            # Seed missing system roles once at application bootstrap. Existing
+            # role titles and permissions are operator-managed and preserved.
+            ensure_rbac_seed(update_existing=False, force_update_permissions=False)
 
     except Exception:
         app.logger.exception("Failed to ensure DB schema / RBAC seed")
