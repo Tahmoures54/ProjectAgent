@@ -61,3 +61,23 @@ def test_cpi_and_eac_remain_undefined_when_no_actual_cost_exists():
 
     assert result.cpi is None
     assert result.eac is None
+
+
+def test_empty_contract_does_not_hide_project_planned_value():
+    from pms_app.utils.evm import project_evm
+
+    item = SimpleNamespace(
+        bac=Decimal("100"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("40"),
+        planned_progress_percentage=Decimal("60"),
+        baseline_start_date=None,
+        baseline_end_date=None,
+        weight_factor=None,
+    )
+    project = SimpleNamespace(contracts=[SimpleNamespace(items=[item]), SimpleNamespace(items=[])])
+
+    result = project_evm(project)
+
+    assert result.pv == Decimal("60.00")
+    assert result.spi is not None
