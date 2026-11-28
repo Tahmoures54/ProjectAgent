@@ -135,6 +135,7 @@ def test_action_item_workflow_history_records_status_changes(app, db_session):
     db_session.add(project)
     db_session.flush()
     user = User(email="audit@example.com", company_id=company.id)
+    user.set_password("pass1234")
     db_session.add(user)
     db_session.flush()
 
