@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -78,5 +79,24 @@ def test_unversioned_legacy_database_fails_closed(tmp_path):
     engine = create_engine(f"sqlite:///{database_path.as_posix()}")
     try:
         assert "legacy_business_data" in inspect(engine).get_table_names()
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.skipif(not os.getenv("POSTGRES_TEST_URL"), reason="PostgreSQL CI service is not configured")
+def test_postgresql_fresh_database_upgrades_to_head():
+    database_url = os.environ["POSTGRES_TEST_URL"]
+    config = _alembic_config(database_url)
+
+    command.upgrade(config, "head")
+
+    engine = create_engine(database_url)
+    try:
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+        assert {"users", "companies", "projects", "daily_reports", "stripe_webhook_events"}.issubset(tables)
+        with engine.connect() as connection:
+            revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert revision == "f6a8c2d4e901"
     finally:
         engine.dispose()
