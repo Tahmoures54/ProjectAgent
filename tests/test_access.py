@@ -290,10 +290,18 @@ def test_progress_apply_ignores_other_company_items(db_session):
     db_session.add(report)
     db_session.commit()
 
-    report.approve(admin.id, apply_progress=True)
-    db_session.commit()
+    try:
+        report.approve(admin.id, apply_progress=True)
+    except ValueError as exc:
+        assert "متعلق به شرکت گزارش نیست" in str(exc)
+    else:
+        raise AssertionError("Cross-company progress references must reject the complete batch")
 
-    assert float(item_a.actual_progress_percentage) == 40
+    # Validation is atomic: even the valid same-company item remains unchanged.
+    db_session.rollback()
+    db_session.refresh(item_a)
+    db_session.refresh(item_b)
+    assert float(item_a.actual_progress_percentage) == 10
     assert float(item_b.actual_progress_percentage) == 10
 
 
