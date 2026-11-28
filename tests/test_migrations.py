@@ -36,6 +36,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
             "concern_comments",
             "concern_history",
             "alembic_version",
+            "stripe_webhook_events",
         }.issubset(tables)
 
         user_columns = {column["name"] for column in inspector.get_columns("users")}
@@ -56,7 +57,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "e4c9d7a2b1f0"
+        assert revision == "f6a8c2d4e901"
     finally:
         engine.dispose()
 
