@@ -237,6 +237,7 @@ class SCurveData:
     ev: List[Optional[float]] = field(default_factory=list)
     ac: List[Optional[float]] = field(default_factory=list)
     dates: List[str] = field(default_factory=list)
+    baseline_valid: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -245,6 +246,7 @@ class SCurveData:
             "ev": self.ev,
             "ac": self.ac,
             "dates": self.dates,
+            "baseline_valid": self.baseline_valid,
         }
 
 
@@ -302,24 +304,44 @@ def generate_s_curve(
     for contract in getattr(project, "contracts", []):
         items.extend(list(getattr(contract, "items", [])))
 
+    project_baseline_start = getattr(project, "baseline_start_date", None)
+    project_baseline_end = getattr(project, "baseline_finish_date", None)
+    project_baseline_valid = bool(
+        project_baseline_start
+        and project_baseline_end
+        and project_baseline_end > project_baseline_start
+    )
+
+    item_baselines = []
+    for item in items:
+        item_start = getattr(item, "baseline_start_date", None)
+        item_end = getattr(item, "baseline_end_date", None)
+        item_baselines.append(bool(item_start and item_end and item_end > item_start))
+
+    # A project baseline can cover every item; otherwise every item needs
+    # its own complete baseline. Current dates are never substituted for an
+    # approved baseline because that would fabricate Planned Value.
+    baseline_valid = project_baseline_valid or (
+        bool(items) and all(item_baselines)
+    )
+
     starts = []
     ends = []
     if project.start_date:
         starts.append(project.start_date)
     if project.finish_date:
         ends.append(project.finish_date)
-    if getattr(project, "baseline_start_date", None):
-        starts.append(project.baseline_start_date)
-    if getattr(project, "baseline_finish_date", None):
-        ends.append(project.baseline_finish_date)
+    if project_baseline_valid:
+        starts.append(project_baseline_start)
+        ends.append(project_baseline_end)
 
-    for it in items:
-        if it.baseline_start_date:
-            starts.append(it.baseline_start_date)
-        if it.baseline_end_date:
-            ends.append(it.baseline_end_date)
-        if it.actual_start_date:
-            starts.append(it.actual_start_date)
+    for item in items:
+        if getattr(item, "baseline_start_date", None):
+            starts.append(item.baseline_start_date)
+        if getattr(item, "baseline_end_date", None):
+            ends.append(item.baseline_end_date)
+        if getattr(item, "actual_start_date", None):
+            starts.append(item.actual_start_date)
 
     if not starts:
         starts.append(as_of.replace(day=1))
@@ -341,22 +363,26 @@ def generate_s_curve(
 
     if not points:
         points = [as_of]
-    # Actual historical snapshots are not stored; include the data date explicitly.
     points = sorted(set(points + [as_of]))
 
     item_data = []
-    for it in items:
-        bac_val = getattr(it, "bac", None)
+    for item in items:
+        bac_val = getattr(item, "bac", None)
         bac = _d(bac_val if bac_val is not None else (
-            it.adjusted_amount if it.adjusted_amount is not None else it.original_amount
+            item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
         ))
-        progress = max(Decimal("0"), min(_d(it.actual_progress_percentage), Decimal("100")))
-        ac = _d(it.actual_cost)
+        progress = max(Decimal("0"), min(_d(item.actual_progress_percentage), Decimal("100")))
+        ac = _d(item.actual_cost)
         ev_final = _q(bac * progress / Decimal("100"))
 
-        b_start = it.baseline_start_date or project.start_date or start_date
-        b_end = it.baseline_end_date or project.finish_date or end_date
-        a_start = it.actual_start_date or b_start
+        item_start = getattr(item, "baseline_start_date", None)
+        item_end = getattr(item, "baseline_end_date", None)
+        if item_start and item_end and item_end > item_start:
+            b_start, b_end = item_start, item_end
+        elif project_baseline_valid:
+            b_start, b_end = project_baseline_start, project_baseline_end
+        else:
+            b_start = b_end = None
 
         item_data.append({
             "bac": bac,
@@ -364,7 +390,6 @@ def generate_s_curve(
             "ac_final": ac,
             "b_start": b_start,
             "b_end": b_end,
-            "a_start": a_start,
         })
 
     labels = []
@@ -372,18 +397,19 @@ def generate_s_curve(
     ev_series = []
     ac_series = []
     date_strs = []
-    current_ev = sum((d["ev_final"] for d in item_data), Decimal("0"))
-    current_ac = sum((d["ac_final"] for d in item_data), Decimal("0"))
+    current_ev = sum((entry["ev_final"] for entry in item_data), Decimal("0"))
+    current_ac = sum((entry["ac_final"] for entry in item_data), Decimal("0"))
 
-    for pt in points:
+    for point in points:
         cum_pv = Decimal("0")
-        for d in item_data:
-            cum_pv += _linear_cum(d["bac"], d["b_start"], d["b_end"], pt)
+        if baseline_valid:
+            for entry in item_data:
+                cum_pv += _linear_cum(entry["bac"], entry["b_start"], entry["b_end"], point)
 
-        labels.append(_jalali_label(pt) if jalali_labels else pt.strftime("%Y-%m"))
-        date_strs.append(pt.isoformat())
-        pv_series.append(float(_q(cum_pv)))
-        if pt < as_of:
+        labels.append(_jalali_label(point) if jalali_labels else point.strftime("%Y-%m"))
+        date_strs.append(point.isoformat())
+        pv_series.append(float(_q(cum_pv)) if baseline_valid else None)
+        if point < as_of:
             # No dated actual history exists in the source data.
             ev_series.append(None)
             ac_series.append(None)
@@ -397,8 +423,8 @@ def generate_s_curve(
         ev=ev_series,
         ac=ac_series,
         dates=date_strs,
+        baseline_valid=baseline_valid,
     )
-
 
 def project_s_curve(project, **kwargs) -> dict:
     return generate_s_curve(project, **kwargs).as_dict()

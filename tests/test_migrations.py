@@ -33,6 +33,8 @@ def test_fresh_database_upgrades_to_head(tmp_path):
             "projects",
             "daily_reports",
             "daily_report_history",
+            "daily_report_progress",
+            "action_item_history",
             "concerns",
             "concern_comments",
             "concern_history",
@@ -58,7 +60,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "f6a8c2d4e901"
+        assert revision == "d4e5f6a7b8c9"
     finally:
         engine.dispose()
 
@@ -94,9 +96,9 @@ def test_postgresql_fresh_database_upgrades_to_head():
     try:
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
-        assert {"users", "companies", "projects", "daily_reports", "stripe_webhook_events"}.issubset(tables)
+        assert {"users", "companies", "projects", "daily_reports", "daily_report_progress", "action_item_history", "stripe_webhook_events"}.issubset(tables)
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "f6a8c2d4e901"
+        assert revision == "d4e5f6a7b8c9"
     finally:
         engine.dispose()

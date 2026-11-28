@@ -270,7 +270,7 @@ def test_concerns_daily_reports_users_projects_isolated(client, db_session):
     assert client.get(f"/users/{admin_a.id}/edit").status_code in (403, 404)
 
 
-def test_progress_apply_ignores_other_company_items(db_session):
+def test_progress_apply_rejects_other_company_items_atomically(db_session):
     _, project_a, _, item_a = _company_project_contract(db_session, "PA")
     _, _, _, item_b = _company_project_contract(db_session, "PB")
     admin = _user(db_session, "prog_a", "company_admin", project_a.company_id)
@@ -283,18 +283,29 @@ def test_progress_apply_ignores_other_company_items(db_session):
         status="submitted",
         submitted_by_id=admin.id,
         progress_updates=[
-            {"contract_item_id": item_a.id, "progress_percent": 40},
-            {"contract_item_id": item_b.id, "progress_percent": 99},
+            {"contract_item_id": item_a.id, "progress_percent": 40, "location": "Area A"},
+            {"contract_item_id": item_b.id, "progress_percent": 99, "location": "Area B"},
         ],
     )
     db_session.add(report)
     db_session.commit()
 
-    report.approve(admin.id, apply_progress=True)
-    db_session.commit()
+    try:
+        report.approve(admin.id, apply_progress=True)
+    except ValueError as exc:
+        assert "متعلق به شرکت گزارش نیست" in str(exc)
+    else:
+        raise AssertionError("Cross-company progress references must reject the complete batch")
 
-    assert float(item_a.actual_progress_percentage) == 40
+    # Validation is atomic: even the valid same-company item remains unchanged.
+    db_session.rollback()
+    db_session.refresh(item_a)
+    db_session.refresh(item_b)
+    db_session.refresh(report)
+    assert float(item_a.actual_progress_percentage) == 10
     assert float(item_b.actual_progress_percentage) == 10
+    assert report.status == "submitted"
+    assert report.progress_applied is False
 
 
 def test_global_settings_are_owner_only(client, db_session):
