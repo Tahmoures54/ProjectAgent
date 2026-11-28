@@ -20,6 +20,8 @@ from pms_app.utils.excel_io import (
     to_float,
     to_int,
     workbook_to_bytes,
+    validate_xlsx_upload,
+    validate_workbook_dimensions,
 )
 from pms_app.utils.jalali import format_jalali
 
@@ -461,7 +463,9 @@ def import_daily_reports_from_workbook(
     if not ox:
         raise RuntimeError("برای ورود اکسل باید پکیج openpyxl نصب باشد.")
 
-    wb = ox["load_workbook"](file_storage, data_only=True)
+    validate_xlsx_upload(file_storage)
+    wb = ox["load_workbook"](file_storage, data_only=True, read_only=True, keep_links=False)
+    validate_workbook_dimensions(wb)
     daily_ws = _sheet_by_aliases(
         wb, ("گزارش روزانه", "گزارشروزانه", "daily", "dailyreport", "sheet1")
     ) or wb.worksheets[0]
