@@ -16,7 +16,21 @@ jobs:
   test:
     name: Python tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pms_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -40,4 +54,5 @@ jobs:
           PMS_ENV: "testing"
           SECRET_KEY: "ci-test-secret-not-for-production"
           DATABASE_URL: "sqlite:///:memory:"
+          POSTGRES_TEST_URL: "postgresql+psycopg2://postgres:postgres@localhost:5432/pms_test"
         run: python -m pytest -q
