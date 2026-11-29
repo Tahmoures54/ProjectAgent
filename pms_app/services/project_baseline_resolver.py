@@ -63,3 +63,17 @@ def resolve_project_baseline(project, as_of: Optional[date] = None) -> Optional[
             baseline.id,
         ),
     )
+
+
+
+def has_project_baseline_history(project) -> bool:
+    """Whether this project has any approved snapshot, even if none is effective yet."""
+    project_id = getattr(project, "id", None)
+    company_id = getattr(project, "company_id", None)
+    if project_id is None or company_id is None:
+        return False
+    return ProjectBaseline.query.filter(
+        ProjectBaseline.project_id == project_id,
+        ProjectBaseline.company_id == company_id,
+        ProjectBaseline.status.in_(("approved", "superseded")),
+    ).first() is not None
