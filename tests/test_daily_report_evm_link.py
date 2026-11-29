@@ -474,3 +474,41 @@ def test_approved_progress_is_visible_on_the_s_curve(db_session):
     assert curve["ac"][february] is None
     assert curve["pv"][february] is not None
     assert curve["ev"][curve["dates"].index("2024-01-31")] == 0.0
+
+
+def test_locked_review_serializes_stale_decisions(db_session):
+    from pms_app.services.daily_report_workflow import review_daily_report_locked
+
+    company = Company(name="Review Lock Company")
+    db_session.add(company)
+    db_session.flush()
+    project = Project(
+        company_id=company.id, project_code="LOCK-1", project_name="Review Lock",
+        industry="construction", base_currency="IRR", status="active",
+    )
+    db_session.add(project)
+    db_session.flush()
+    report = DailyReport(
+        company_id=company.id, project_id=project.id, submitted_by_id=1,
+        report_date=date.today(), status="submitted", progress_updates=[],
+    )
+    db_session.add(report)
+    db_session.flush()
+
+    locked = review_daily_report_locked(
+        report.id, user_id=2, action="approve", comment="approved",
+        apply_progress=False, allow=lambda row: row.project_id == project.id,
+    )
+    assert locked.status == "approved"
+    db_session.commit()
+
+    try:
+        review_daily_report_locked(
+            report.id, user_id=3, action="reject", comment="stale rejection",
+            allow=lambda row: row.project_id == project.id,
+        )
+        assert False, "a second review decision must be rejected"
+    except ValueError as exc:
+        assert "وضعیت فعلی" in str(exc)
+    db_session.rollback()
+    assert db_session.get(DailyReport, report.id).status == "approved"
