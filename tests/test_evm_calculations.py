@@ -188,3 +188,33 @@ def test_partial_project_actual_cost_does_not_produce_project_cost_indices():
     assert result.sv is not None
     assert result.spi is not None
 
+def test_late_approved_older_progress_report_cannot_drop_historical_ev():
+    from pms_app.utils.evm import _historical_item_ev, _history_by_item
+
+    # A report with 70% progress was approved first. A back-dated report
+    # carrying 40% is approved later; current item progress remains 70%.
+    history = _history_by_item(
+        [
+            {
+                "contract_item_id": 7,
+                "report_date": date(2024, 2, 10),
+                "progress_percent": Decimal("70"),
+                "applied_at": date(2024, 2, 11),
+            },
+            {
+                "contract_item_id": 7,
+                "report_date": date(2024, 3, 20),
+                "progress_percent": Decimal("40"),
+                "applied_at": date(2024, 4, 5),
+            },
+        ]
+    )
+
+    earned_value = _historical_item_ev(
+        {"id": 7, "bac": Decimal("1000")},
+        date(2024, 3, 31),
+        history,
+    )
+
+    assert earned_value == Decimal("700.00")
+
