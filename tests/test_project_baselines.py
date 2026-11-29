@@ -80,6 +80,46 @@ def test_baseline_draft_snapshots_values_and_does_not_mutate_source(db_session):
     assert item.adjusted_amount == Decimal("1100")
 
 
+def test_baseline_budget_is_unknown_when_any_item_bac_is_missing(db_session):
+    project, user, item = _project_with_items(db_session, "BASELINE_MISSING_BAC")
+    missing_item = ContractItem(
+        company_id=project.company_id,
+        contract_id=item.contract_id,
+        title="Unpriced electrical works",
+        wbs_code="1.2",
+        sort_order=2,
+    )
+    db_session.add(missing_item)
+    db_session.commit()
+
+    baseline = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+
+    assert len(baseline.items) == 2
+    assert baseline.budget_at_completion is None
+    assert baseline.items[0].bac == Decimal("1100.00")
+    assert baseline.items[1].bac is None
+
+
+def test_explicit_project_budget_remains_authoritative_when_item_bac_is_missing(db_session):
+    project, user, item = _project_with_items(db_session, "BASELINE_EXPLICIT_BAC")
+    project.total_budget = Decimal("5000")
+    missing_item = ContractItem(
+        company_id=project.company_id,
+        contract_id=item.contract_id,
+        title="Unpriced electrical works",
+        wbs_code="1.2",
+        sort_order=2,
+    )
+    db_session.add(missing_item)
+    db_session.commit()
+
+    baseline = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+
+    assert baseline.budget_at_completion == Decimal("5000")
+
+
 def test_approving_new_baseline_supersedes_previous_without_overwriting(db_session):
     project, user, item = _project_with_items(db_session, "BASELINE2")
     first = create_draft_baseline(project.id, user_id=user.id)
@@ -118,7 +158,6 @@ def test_only_one_approved_baseline_per_project_is_allowed(db_session):
     with pytest.raises(Exception):
         db_session.commit()
     db_session.rollback()
-
 
 
 def test_approved_baseline_snapshot_cannot_be_modified_or_deleted(db_session):
