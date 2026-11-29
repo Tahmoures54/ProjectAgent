@@ -4,6 +4,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
+from sqlalchemy import event, inspect
+
 from pms_app.extensions import db
 
 
@@ -103,3 +105,37 @@ class ProjectBaselineItem(db.Model):
     @property
     def bac_decimal(self) -> Optional[Decimal]:
         return Decimal(str(self.bac)) if self.bac is not None else None
+
+
+
+@event.listens_for(ProjectBaseline, "before_update")
+def _protect_approved_baseline(mapper, connection, target):
+    state = inspect(target)
+    changed = {
+        attr.key
+        for attr in state.attrs
+        if attr.history.has_changes()
+    }
+    # The only permitted mutation to an approved baseline is its one-way
+    # transition to superseded when a replacement is approved.
+    if target.status == "superseded" and changed.issubset({"status", "updated_at"}):
+        return
+    if state.attrs.status.history.deleted and state.attrs.status.history.deleted[0] == "draft":
+        return
+    raise ValueError("Approved or superseded baseline snapshots are immutable")
+
+
+@event.listens_for(ProjectBaseline, "before_delete")
+def _protect_baseline_delete(mapper, connection, target):
+    if target.status != "draft":
+        raise ValueError("Approved or superseded baseline snapshots cannot be deleted")
+
+
+@event.listens_for(ProjectBaselineItem, "before_update")
+@event.listens_for(ProjectBaselineItem, "before_delete")
+def _protect_baseline_item(mapper, connection, target):
+    baseline_status = connection.execute(
+        db.select(ProjectBaseline.status).where(ProjectBaseline.id == target.baseline_id)
+    ).scalar_one_or_none()
+    if baseline_status != "draft":
+        raise ValueError("Items in approved or superseded baselines are immutable")
