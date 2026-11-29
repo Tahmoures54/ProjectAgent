@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -6,6 +6,7 @@ import pytest
 from pms_app.extensions import db
 from pms_app.models import Company, Contract, ContractItem, Project
 from pms_app.models.actual_cost import ActualCostEntry
+from pms_app.models import actual_cost as actual_cost_model
 from pms_app.services.actual_cost_ledger import (
     actual_cost_as_of,
     create_draft_cost_entry,
@@ -69,11 +70,16 @@ def test_actual_cost_ledger_only_counts_posted_entries_and_respects_as_of(db_ses
     ) == Decimal("125.50")
 
 
-def test_actual_cost_reversal_is_a_new_dated_negative_document(db_session):
+def test_actual_cost_reversal_is_a_new_dated_negative_document(db_session, monkeypatch):
     company, project, item = _cost_fixture(db_session)
+    today = date.today()
     entry = create_draft_cost_entry(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        cost_date=date.today() - timedelta(days=1), amount="300", currency="IRR",
+        cost_date=today - timedelta(days=1), amount="300", currency="IRR",
+    )
+    monkeypatch.setattr(
+        actual_cost_model, "utcnow",
+        lambda: datetime.combine(today - timedelta(days=1), time.min),
     )
     post_cost_entry(entry.id, company_id=company.id)
     db_session.commit()
@@ -83,19 +89,23 @@ def test_actual_cost_reversal_is_a_new_dated_negative_document(db_session):
             entry.id, company_id=company.id, cost_date=date.today() - timedelta(days=2),
         )
 
+    monkeypatch.setattr(
+        actual_cost_model, "utcnow",
+        lambda: datetime.combine(today, time.min),
+    )
     reversal = reverse_cost_entry(
-        entry.id, company_id=company.id, cost_date=date.today(),
+        entry.id, company_id=company.id, cost_date=today,
         reason="اصلاح سند", 
     )
     db_session.commit()
 
     before_reversal = actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date.today() - timedelta(days=1), currency="IRR",
+        as_of=today - timedelta(days=1), currency="IRR",
     )
     after_reversal = actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date.today(), currency="IRR",
+        as_of=today, currency="IRR",
     )
     assert before_reversal == Decimal("300.00")
     assert after_reversal == Decimal("0.00")
