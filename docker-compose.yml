@@ -53,7 +53,7 @@ services:
       PMS_ENV: production
       PMS_AUTO_CREATE_DB: "0"
       AUTO_DB_UPGRADE: "0"
-      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:-pms}@db:5432/pms
+      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}@db:5432/pms
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
     depends_on:
       migrate:
