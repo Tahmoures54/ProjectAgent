@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import event, inspect, select
+from sqlalchemy.orm import object_session
 
 from pms_app.extensions import db
 
@@ -147,6 +148,17 @@ def _protect_baseline_delete(mapper, connection, target):
 @event.listens_for(ProjectBaselineItem, "before_update")
 @event.listens_for(ProjectBaselineItem, "before_delete")
 def _protect_baseline_item(mapper, connection, target):
+    # When deleting a baseline itself, SQLAlchemy's delete-orphan cascade may
+    # visit its items first. Let that cascade reach the parent guard, which
+    # raises the more accurate "baseline cannot be deleted" error. Direct
+    # deletion of an item from a frozen baseline remains prohibited.
+    session = object_session(target)
+    if session is not None and any(
+        isinstance(obj, ProjectBaseline) and obj.id == target.baseline_id
+        for obj in session.deleted
+    ):
+        return
+
     baseline_status = connection.execute(
         select(ProjectBaseline.status).where(ProjectBaseline.id == target.baseline_id)
     ).scalar_one_or_none()
