@@ -118,3 +118,23 @@ def test_only_one_approved_baseline_per_project_is_allowed(db_session):
     with pytest.raises(Exception):
         db_session.commit()
     db_session.rollback()
+
+
+
+def test_approved_baseline_snapshot_cannot_be_modified_or_deleted(db_session):
+    project, user, _ = _project_with_items(db_session, "BASELINE4")
+    baseline = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+    approve_baseline(baseline.id, approver_id=user.id)
+    db_session.commit()
+
+    baseline.items[0].bac = Decimal("9999")
+    with pytest.raises(ValueError, match="immutable"):
+        db_session.flush()
+    db_session.rollback()
+
+    baseline = db_session.get(ProjectBaseline, baseline.id)
+    with pytest.raises(ValueError, match="cannot be deleted"):
+        db_session.delete(baseline)
+        db_session.flush()
+    db_session.rollback()
