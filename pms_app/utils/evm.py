@@ -848,7 +848,15 @@ def generate_s_curve(
             ac_series.append(float(_q(historical_cost)) if historical_cost_complete else None)
         elif point < as_of:
             ev_series.append(None)
-            ac_series.append(None)
+            historical_cost = Decimal("0")
+            historical_cost_complete = bool(item_data)
+            for entry in item_data:
+                item_cost = _ledger_actual_cost(entry["item"], project, point)
+                if item_cost is None:
+                    historical_cost_complete = False
+                    break
+                historical_cost += _d(item_cost)
+            ac_series.append(float(_q(historical_cost)) if historical_cost_complete else None)
         else:
             ev_series.append(float(_q(current_ev)))
             ac_series.append(float(_q(current_ac)) if current_ac_complete else None)
