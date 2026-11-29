@@ -134,7 +134,9 @@ def dashboard():
                 Project.project_code.ilike(pattern),
             )
         )
-    if status_filter in allowed_statuses:
+    if status_filter == "cancelled":
+        query = query.filter(Project.status.in_(["cancelled", "canceled"]))
+    elif status_filter in allowed_statuses:
         query = query.filter(Project.status == status_filter)
     else:
         status_filter = ""
