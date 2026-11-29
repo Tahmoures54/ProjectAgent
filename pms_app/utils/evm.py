@@ -320,6 +320,10 @@ class SCurveData:
     ev_history: bool = False
     ev_history_partial: bool = False
     ac_history: bool = False
+    baseline_complete: bool = True
+    baseline_version: Optional[int] = None
+    baseline_effective_from: Optional[date] = None
+    baseline_basis: str = "current_operational_fields"
 
     def as_dict(self) -> dict:
         return {
@@ -332,6 +336,10 @@ class SCurveData:
             "ev_history": self.ev_history,
             "ev_history_partial": self.ev_history_partial,
             "ac_history": self.ac_history,
+            "baseline_complete": self.baseline_complete,
+            "baseline_version": self.baseline_version,
+            "baseline_effective_from": self.baseline_effective_from.isoformat() if self.baseline_effective_from else None,
+            "baseline_basis": self.baseline_basis,
         }
 
 
@@ -480,13 +488,49 @@ def generate_s_curve(
 ) -> SCurveData:
     as_of = as_of or getattr(project, "data_date", None) or date.today()
     grouped_history = _history_by_item(progress_history)
+    selected_baseline = resolve_project_baseline(project, as_of=as_of)
+    baseline_complete = True
+    baseline_version = None
+    baseline_effective_from = None
+    baseline_basis = "unapproved_current_fields"
 
-    items = []
+    live_items = []
     for contract in getattr(project, "contracts", []):
-        items.extend(list(getattr(contract, "items", [])))
+        live_items.extend(list(getattr(contract, "items", [])))
 
-    project_baseline_start = getattr(project, "baseline_start_date", None)
-    project_baseline_end = getattr(project, "baseline_finish_date", None)
+    if selected_baseline is not None:
+        from types import SimpleNamespace
+
+        baseline_version = selected_baseline.version
+        baseline_effective_from = selected_baseline.effective_from
+        baseline_basis = "approved_snapshot_linear_pv"
+        snapshots = list(getattr(selected_baseline, "items", []) or [])
+        values = [getattr(row, "bac", None) for row in snapshots]
+        budget = getattr(selected_baseline, "budget_at_completion", None)
+        baseline_complete = bool(snapshots) and budget is not None and all(v is not None for v in values)
+        item_total = sum((_d(v) for v in values if v is not None), Decimal("0"))
+        scale = (_d(budget) / item_total) if baseline_complete and item_total > 0 else Decimal("1")
+        live_by_id = {getattr(item, "id", None): item for item in live_items}
+        items = []
+        for snapshot in snapshots:
+            live = live_by_id.get(snapshot.contract_item_id)
+            items.append(SimpleNamespace(
+                id=snapshot.contract_item_id,
+                bac=(_d(snapshot.bac) * scale) if snapshot.bac is not None else None,
+                adjusted_amount=None,
+                original_amount=None,
+                actual_progress_percentage=getattr(live, "actual_progress_percentage", 0) if live else 0,
+                actual_cost=getattr(live, "actual_cost", None) if live else None,
+                baseline_start_date=snapshot.baseline_start_date,
+                baseline_end_date=snapshot.baseline_end_date,
+                actual_start_date=getattr(live, "actual_start_date", None) if live else None,
+            ))
+        project_baseline_start = selected_baseline.baseline_start_date
+        project_baseline_end = selected_baseline.baseline_finish_date
+    else:
+        items = live_items
+        project_baseline_start = getattr(project, "baseline_start_date", None)
+        project_baseline_end = getattr(project, "baseline_finish_date", None)
     project_baseline_valid = bool(
         project_baseline_start
         and project_baseline_end
@@ -502,9 +546,9 @@ def generate_s_curve(
     # A project baseline can cover every item; otherwise every item needs
     # its own complete baseline. Current dates are never substituted for an
     # approved baseline because that would fabricate Planned Value.
-    baseline_valid = project_baseline_valid or (
+    baseline_valid = baseline_complete and (project_baseline_valid or (
         bool(items) and all(item_baselines)
-    )
+    ))
 
     starts = []
     ends = []
@@ -602,7 +646,10 @@ def generate_s_curve(
         labels.append(_jalali_label(point) if jalali_labels else point.strftime("%Y-%m"))
         date_strs.append(point.isoformat())
         pv_series.append(float(_q(cum_pv)) if baseline_valid else None)
-        if point < as_of and grouped_history:
+        if not baseline_complete:
+            ev_series.append(None)
+            ac_series.append(float(_q(current_ac)) if point == as_of else None)
+        elif point < as_of and grouped_history:
             historical = Decimal("0")
             saw_tracked = False
             for entry in item_data:
@@ -635,6 +682,10 @@ def generate_s_curve(
         ev_history=ev_history,
         ev_history_partial=ev_history_partial,
         ac_history=False,
+        baseline_complete=baseline_complete,
+        baseline_version=baseline_version,
+        baseline_effective_from=baseline_effective_from,
+        baseline_basis=baseline_basis,
     )
 
 
