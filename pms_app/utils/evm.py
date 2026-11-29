@@ -37,7 +37,7 @@ def _safe_div(numerator: Decimal, denominator: Decimal) -> Optional[Decimal]:
 class EVMResult:
     bac: Decimal = Decimal("0")
     ev: Decimal = Decimal("0")
-    ac: Decimal = Decimal("0")
+    ac: Optional[Decimal] = Decimal("0")
     pv: Optional[Decimal] = None
     percent_complete: Decimal = Decimal("0")
     cv: Optional[Decimal] = None
@@ -129,7 +129,7 @@ def calculate_item_evm(
     return EVMResult(
         bac=bac_d,
         ev=ev,
-        ac=ac_d if ac_d is not None else Decimal("0"),
+        ac=ac_d,
         pv=pv,
         percent_complete=progress,
         cv=cv,
@@ -151,7 +151,7 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
     total_bac = sum((r.bac for r in results), Decimal("0"))
     total_ev = sum((r.ev for r in results), Decimal("0"))
     ac_complete = all(r.ac_complete for r in results)
-    total_ac = sum((r.ac for r in results), Decimal("0"))
+    total_ac = sum(((r.ac or Decimal("0")) for r in results), Decimal("0"))
 
     # Partial PV totals are misleading: require a planned-value basis for every result.
     total_pv = None
@@ -185,7 +185,7 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
     return EVMResult(
         bac=total_bac,
         ev=total_ev,
-        ac=total_ac,
+        ac=total_ac if ac_complete else None,
         pv=total_pv,
         percent_complete=percent,
         cv=cv,
