@@ -218,3 +218,191 @@ def test_late_approved_older_progress_report_cannot_drop_historical_ev():
 
     assert earned_value == Decimal("700.00")
 
+
+
+
+def test_project_evm_uses_approved_snapshot_for_bac_and_schedule(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=11,
+        bac=Decimal("999"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("40"),
+        planned_progress_percentage=Decimal("99"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 1, 2),
+        weight_factor=None,
+    )
+    baseline_item = SimpleNamespace(
+        contract_item_id=11,
+        bac=Decimal("100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 1, 11),
+    )
+    baseline = SimpleNamespace(
+        items=[baseline_item],
+        budget_at_completion=Decimal("100"),
+        version=3,
+        effective_from=date(2026, 1, 1),
+    )
+    project = SimpleNamespace(
+        id=1,
+        company_id=2,
+        data_date=date(2026, 1, 6),
+        contracts=[SimpleNamespace(items=[live])],
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    result = evm.project_evm(project, as_of=date(2026, 1, 6))
+
+    assert result.bac == Decimal("100")
+    assert result.ev == Decimal("50.00")
+    assert result.pv == Decimal("50.00")
+    assert result.baseline_version == 3
+    assert result.baseline_basis == "approved_snapshot_linear_pv"
+
+
+def test_project_evm_suppresses_metrics_for_incomplete_approved_baseline(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    baseline = SimpleNamespace(
+        items=[SimpleNamespace(contract_item_id=12, bac=None)],
+        budget_at_completion=None,
+        version=4,
+        effective_from=date(2026, 1, 1),
+    )
+    project = SimpleNamespace(id=1, company_id=2, data_date=date(2026, 2, 1), contracts=[])
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    result = evm.project_evm(project)
+
+    assert result.baseline_complete is False
+    assert result.as_dict()["bac"] is None
+    assert result.as_dict()["ev"] is None
+    assert result.as_dict()["pv"] is None
+    assert result.as_dict()["baseline_version"] == 4
+
+
+def test_s_curve_uses_approved_snapshot_not_mutated_live_baseline(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=21,
+        bac=Decimal("999"),
+        adjusted_amount=Decimal("999"),
+        original_amount=Decimal("999"),
+        actual_progress_percentage=Decimal("80"),
+        actual_cost=Decimal("90"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 1, 2),
+        actual_start_date=date(2026, 1, 5),
+    )
+    snapshot = SimpleNamespace(
+        contract_item_id=21,
+        bac=Decimal("100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 4, 30),
+    )
+    baseline = SimpleNamespace(
+        items=[snapshot],
+        budget_at_completion=Decimal("100"),
+        version=5,
+        effective_from=date(2026, 1, 1),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_finish_date=date(2026, 4, 30),
+    )
+    project = SimpleNamespace(
+        id=1,
+        company_id=2,
+        data_date=date(2026, 3, 15),
+        contracts=[SimpleNamespace(items=[live])],
+        start_date=date(2026, 1, 1),
+        finish_date=date(2026, 4, 30),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_finish_date=date(2025, 1, 2),
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    curve = evm.generate_s_curve(project, as_of=date(2026, 3, 15), jalali_labels=False)
+    current = curve.dates.index("2026-03-15")
+
+    assert curve.baseline_valid is True
+    assert curve.ev[current] == 80.0
+    assert curve.ac[current] == 90.0
+    assert curve.baseline_version == 5
+    assert curve.baseline_basis == "approved_snapshot_linear_pv"
+    assert curve.pv[current] is not None
+
+
+
+def test_historical_evm_does_not_fall_back_to_mutable_fields_before_baseline(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=31,
+        bac=Decimal("500"),
+        actual_progress_percentage=Decimal("80"),
+        actual_cost=Decimal("100"),
+        planned_progress_percentage=Decimal("90"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 12, 31),
+        weight_factor=None,
+    )
+    project = SimpleNamespace(
+        id=1,
+        company_id=2,
+        data_date=date(2025, 12, 31),
+        contracts=[SimpleNamespace(items=[live])],
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: None)
+    monkeypatch.setattr(evm, "has_project_baseline_history", lambda project: True)
+
+    result = evm.project_evm(project, as_of=date(2025, 12, 31))
+
+    assert result.baseline_complete is False
+    assert result.baseline_basis == "no_baseline_effective_on_report_date"
+    assert result.as_dict()["bac"] is None
+    assert result.as_dict()["ev"] is None
+
+
+def test_historical_s_curve_does_not_use_live_baseline_before_effective_date(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=32,
+        bac=Decimal("500"),
+        adjusted_amount=Decimal("500"),
+        original_amount=Decimal("500"),
+        actual_progress_percentage=Decimal("80"),
+        actual_cost=Decimal("100"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 12, 31),
+        actual_start_date=date(2025, 1, 1),
+    )
+    project = SimpleNamespace(
+        id=1,
+        company_id=2,
+        data_date=date(2025, 12, 31),
+        contracts=[SimpleNamespace(items=[live])],
+        start_date=date(2025, 1, 1),
+        finish_date=date(2025, 12, 31),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_finish_date=date(2025, 12, 31),
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: None)
+    monkeypatch.setattr(evm, "has_project_baseline_history", lambda project: True)
+
+    curve = evm.generate_s_curve(project, as_of=date(2025, 12, 31), jalali_labels=False)
+    current = curve.dates.index("2025-12-31")
+
+    assert curve.baseline_complete is False
+    assert curve.baseline_basis == "no_baseline_effective_on_report_date"
+    assert curve.ev[current] is None
+    assert curve.pv[current] is None
+    assert curve.ac[current] is None

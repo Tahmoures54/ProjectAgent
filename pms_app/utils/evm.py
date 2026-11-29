@@ -11,6 +11,11 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Sequence, Union
 
+from pms_app.services.project_baseline_resolver import (
+    has_project_baseline_history,
+    resolve_project_baseline,
+)
+
 Number = Union[int, float, Decimal, None]
 
 
@@ -50,6 +55,10 @@ class EVMResult:
     tcpi: Optional[Decimal] = None
     # False means one or more cost records are unknown, not zero.
     ac_complete: bool = True
+    baseline_complete: bool = True
+    baseline_version: Optional[int] = None
+    baseline_effective_from: Optional[date] = None
+    baseline_basis: str = "current_operational_fields"
 
     def as_dict(self) -> dict:
         def fmt(v: Optional[Decimal]):
@@ -58,12 +67,12 @@ class EVMResult:
             return float(_q(v))
 
         return {
-            "bac": fmt(self.bac),
-            "ev": fmt(self.ev),
+            "bac": fmt(self.bac) if self.baseline_complete else None,
+            "ev": fmt(self.ev) if self.baseline_complete else None,
             "ac": fmt(self.ac),
             "ac_complete": self.ac_complete,
-            "pv": fmt(self.pv),
-            "percent_complete": float(_q(self.percent_complete, "0.01")),
+            "pv": fmt(self.pv) if self.baseline_complete else None,
+            "percent_complete": float(_q(self.percent_complete, "0.01")) if self.baseline_complete else None,
             "cv": fmt(self.cv),
             "sv": fmt(self.sv),
             "cpi": float(_q(self.cpi, "0.0001")) if self.cpi is not None else None,
@@ -71,7 +80,11 @@ class EVMResult:
             "eac": fmt(self.eac),
             "etc": fmt(self.etc),
             "vac": fmt(self.vac),
-            "tcpi": float(_q(self.tcpi, "0.0001")) if self.tcpi is not None else None,
+            "tcpi": float(_q(self.tcpi, "0.0001")) if self.tcpi is not None and self.baseline_complete else None,
+            "baseline_complete": self.baseline_complete,
+            "baseline_version": self.baseline_version,
+            "baseline_effective_from": self.baseline_effective_from.isoformat() if self.baseline_effective_from else None,
+            "baseline_basis": self.baseline_basis,
         }
 
 
@@ -229,13 +242,88 @@ def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
 
 
 def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
-    # Aggregate actual work items directly. Empty contracts carry no EVM basis
-    # and must not make an otherwise complete project PV appear incomplete.
-    results = []
+    """Calculate project EVM from the effective approved snapshot when available.
+
+    Operational progress and actual cost remain live; BAC and schedule dates are
+    frozen in the selected baseline. Without an approved snapshot, legacy live
+    fields remain available but are explicitly labelled as an unapproved basis.
+    """
+    report_date = as_of or getattr(project, "data_date", None)
+    baseline = resolve_project_baseline(project, as_of=report_date)
+    live_items = {}
+    all_live_items = []
     for contract in getattr(project, "contracts", []):
         for item in getattr(contract, "items", []) or []:
-            results.append(item_evm(item, as_of=as_of))
-    return aggregate_evm(results)
+            all_live_items.append(item)
+            item_id = getattr(item, "id", None)
+            if item_id is not None:
+                live_items[item_id] = item
+
+    if baseline is None and has_project_baseline_history(project):
+        result = aggregate_evm([])
+        result.baseline_complete = False
+        result.ac = None
+        result.ac_complete = False
+        result.baseline_basis = "no_baseline_effective_on_report_date"
+        return result
+
+    if baseline is None:
+        results = [item_evm(item, as_of=report_date) for item in all_live_items]
+        result = aggregate_evm(results)
+        result.baseline_basis = "unapproved_current_fields"
+        return result
+
+    snapshot_items = list(getattr(baseline, "items", []) or [])
+    known_bac = [getattr(row, "bac", None) for row in snapshot_items]
+    budget = getattr(baseline, "budget_at_completion", None)
+    complete = bool(snapshot_items) and budget is not None and all(value is not None for value in known_bac)
+    if complete and _d(budget) > 0 and sum((_d(value) for value in known_bac), Decimal("0")) <= 0:
+        complete = False
+    if not complete:
+        result = aggregate_evm([])
+        result.baseline_complete = False
+        result.ac = None
+        result.ac_complete = False
+        result.baseline_basis = "approved_snapshot_incomplete"
+        result.baseline_version = baseline.version
+        result.baseline_effective_from = baseline.effective_from
+        return result
+
+    item_total = sum((_d(value) for value in known_bac), Decimal("0"))
+    project_budget = _d(budget)
+    scale = project_budget / item_total if item_total > 0 else Decimal("1")
+    results = []
+    for snapshot in snapshot_items:
+        live = live_items.get(snapshot.contract_item_id)
+        if live is None:
+            # A deleted/unlinked WBS item cannot contribute current physical EV.
+            # Keep its BAC in the denominator with zero progress and unknown AC.
+            results.append(calculate_item_evm(
+                bac=_d(snapshot.bac) * scale,
+                progress_percent=0,
+                actual_cost=None,
+                baseline_start=snapshot.baseline_start_date,
+                baseline_end=snapshot.baseline_end_date,
+                as_of=report_date,
+            ))
+            continue
+        results.append(calculate_item_evm(
+            bac=_d(snapshot.bac) * scale,
+            progress_percent=live.actual_progress_percentage,
+            actual_cost=live.actual_cost,
+            planned_progress_percent=None,
+            baseline_start=snapshot.baseline_start_date,
+            baseline_end=snapshot.baseline_end_date,
+            as_of=report_date,
+            weight=live.weight_factor,
+        ))
+
+    result = aggregate_evm(results)
+    result.bac = project_budget
+    result.baseline_version = baseline.version
+    result.baseline_effective_from = baseline.effective_from
+    result.baseline_basis = "approved_snapshot_linear_pv"
+    return result
 
 
 @dataclass
@@ -249,6 +337,11 @@ class SCurveData:
     ev_history: bool = False
     ev_history_partial: bool = False
     ac_history: bool = False
+    ac_complete: bool = True
+    baseline_complete: bool = True
+    baseline_version: Optional[int] = None
+    baseline_effective_from: Optional[date] = None
+    baseline_basis: str = "current_operational_fields"
 
     def as_dict(self) -> dict:
         return {
@@ -261,6 +354,11 @@ class SCurveData:
             "ev_history": self.ev_history,
             "ev_history_partial": self.ev_history_partial,
             "ac_history": self.ac_history,
+            "ac_complete": self.ac_complete,
+            "baseline_complete": self.baseline_complete,
+            "baseline_version": self.baseline_version,
+            "baseline_effective_from": self.baseline_effective_from.isoformat() if self.baseline_effective_from else None,
+            "baseline_basis": self.baseline_basis,
         }
 
 
@@ -409,13 +507,60 @@ def generate_s_curve(
 ) -> SCurveData:
     as_of = as_of or getattr(project, "data_date", None) or date.today()
     grouped_history = _history_by_item(progress_history)
+    selected_baseline = resolve_project_baseline(project, as_of=as_of)
+    baseline_history_exists = selected_baseline is None and has_project_baseline_history(project)
+    baseline_complete = not baseline_history_exists
+    baseline_version = None
+    baseline_effective_from = None
+    baseline_basis = (
+        "no_baseline_effective_on_report_date"
+        if not baseline_complete
+        else "unapproved_current_fields"
+    )
 
-    items = []
+    live_items = []
     for contract in getattr(project, "contracts", []):
-        items.extend(list(getattr(contract, "items", [])))
+        live_items.extend(list(getattr(contract, "items", [])))
 
-    project_baseline_start = getattr(project, "baseline_start_date", None)
-    project_baseline_end = getattr(project, "baseline_finish_date", None)
+    if selected_baseline is not None:
+        from types import SimpleNamespace
+
+        baseline_version = selected_baseline.version
+        baseline_effective_from = selected_baseline.effective_from
+        baseline_basis = "approved_snapshot_linear_pv"
+        snapshots = list(getattr(selected_baseline, "items", []) or [])
+        values = [getattr(row, "bac", None) for row in snapshots]
+        budget = getattr(selected_baseline, "budget_at_completion", None)
+        baseline_complete = bool(snapshots) and budget is not None and all(v is not None for v in values)
+        item_total = sum((_d(v) for v in values if v is not None), Decimal("0"))
+        if baseline_complete and _d(budget) > 0 and item_total <= 0:
+            baseline_complete = False
+        scale = (_d(budget) / item_total) if baseline_complete and item_total > 0 else Decimal("1")
+        live_by_id = {getattr(item, "id", None): item for item in live_items}
+        items = []
+        for snapshot in snapshots:
+            live = live_by_id.get(snapshot.contract_item_id)
+            items.append(SimpleNamespace(
+                id=snapshot.contract_item_id,
+                bac=(_d(snapshot.bac) * scale) if snapshot.bac is not None else None,
+                adjusted_amount=None,
+                original_amount=None,
+                actual_progress_percentage=getattr(live, "actual_progress_percentage", 0) if live else 0,
+                actual_cost=getattr(live, "actual_cost", None) if live else None,
+                baseline_start_date=snapshot.baseline_start_date,
+                baseline_end_date=snapshot.baseline_end_date,
+                actual_start_date=getattr(live, "actual_start_date", None) if live else None,
+            ))
+        project_baseline_start = selected_baseline.baseline_start_date
+        project_baseline_end = selected_baseline.baseline_finish_date
+    elif has_project_baseline_history(project):
+        items = []
+        project_baseline_start = None
+        project_baseline_end = None
+    else:
+        items = live_items
+        project_baseline_start = getattr(project, "baseline_start_date", None)
+        project_baseline_end = getattr(project, "baseline_finish_date", None)
     project_baseline_valid = bool(
         project_baseline_start
         and project_baseline_end
@@ -431,9 +576,9 @@ def generate_s_curve(
     # A project baseline can cover every item; otherwise every item needs
     # its own complete baseline. Current dates are never substituted for an
     # approved baseline because that would fabricate Planned Value.
-    baseline_valid = project_baseline_valid or (
+    baseline_valid = baseline_complete and (project_baseline_valid or (
         bool(items) and all(item_baselines)
-    )
+    ))
 
     starts = []
     ends = []
@@ -483,6 +628,7 @@ def generate_s_curve(
             item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
         ))
         progress = _progress_percent(item.actual_progress_percentage)
+        ac_known = getattr(item, "actual_cost", None) is not None
         ac = _d(item.actual_cost)
         ev_final = _q(bac * progress / Decimal("100"))
 
@@ -508,6 +654,7 @@ def generate_s_curve(
             "bac": bac,
             "ev_final": ev_final,
             "ac_final": ac,
+            "ac_known": ac_known,
             "b_start": b_start,
             "b_end": b_end,
         })
@@ -518,6 +665,7 @@ def generate_s_curve(
     ac_series = []
     date_strs = []
     current_ev = sum((entry["ev_final"] for entry in item_data), Decimal("0"))
+    current_ac_complete = bool(item_data) and all(entry["ac_known"] for entry in item_data) and not (baseline_history_exists and selected_baseline is None)
     current_ac = sum((entry["ac_final"] for entry in item_data), Decimal("0"))
     ev_history = False
     ev_history_partial = bool(grouped_history) and tracked_items < len(item_data)
@@ -531,7 +679,10 @@ def generate_s_curve(
         labels.append(_jalali_label(point) if jalali_labels else point.strftime("%Y-%m"))
         date_strs.append(point.isoformat())
         pv_series.append(float(_q(cum_pv)) if baseline_valid else None)
-        if point < as_of and grouped_history:
+        if not baseline_complete:
+            ev_series.append(None)
+            ac_series.append(float(_q(current_ac)) if point == as_of and current_ac_complete else None)
+        elif point < as_of and grouped_history:
             historical = Decimal("0")
             saw_tracked = False
             for entry in item_data:
@@ -552,7 +703,7 @@ def generate_s_curve(
             ac_series.append(None)
         else:
             ev_series.append(float(_q(current_ev)))
-            ac_series.append(float(_q(current_ac)))
+            ac_series.append(float(_q(current_ac)) if current_ac_complete else None)
 
     return SCurveData(
         labels=labels,
@@ -564,6 +715,11 @@ def generate_s_curve(
         ev_history=ev_history,
         ev_history_partial=ev_history_partial,
         ac_history=False,
+        ac_complete=current_ac_complete,
+        baseline_complete=baseline_complete,
+        baseline_version=baseline_version,
+        baseline_effective_from=baseline_effective_from,
+        baseline_basis=baseline_basis,
     )
 
 
