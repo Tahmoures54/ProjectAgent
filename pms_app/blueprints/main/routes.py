@@ -17,6 +17,7 @@ from flask import (
     jsonify,
 )
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 
 from pms_app.models.project import Project
 from pms_app.models.subscription import Subscription
@@ -122,6 +123,24 @@ def dashboard():
     if not current_user.is_owner and not getattr(current_user, "company_id", None):
         flash("حساب شما به شرکتی متصل نیست.", "warning")
 
+    search_term = (request.args.get("q") or "").strip()[:120]
+    status_filter = (request.args.get("status") or "").strip().lower()
+    allowed_statuses = {"active", "on_hold", "completed", "cancelled", "canceled", "archived"}
+    if search_term:
+        pattern = f"%{search_term}%"
+        query = query.filter(
+            or_(
+                Project.project_name.ilike(pattern),
+                Project.project_code.ilike(pattern),
+            )
+        )
+    if status_filter == "cancelled":
+        query = query.filter(Project.status.in_(["cancelled", "canceled"]))
+    elif status_filter in allowed_statuses:
+        query = query.filter(Project.status == status_filter)
+    else:
+        status_filter = ""
+
     query = query.order_by(Project.updated_at.desc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
     kpis = dashboard_kpis(current_user)
@@ -140,6 +159,8 @@ def dashboard():
         pending_reports=pending_reports_for_dashboard(current_user),
         open_concerns=open_concerns_for_dashboard(current_user),
         user_plan=_get_user_plan(current_user),
+        search_term=search_term,
+        status_filter=status_filter,
     )
 
 

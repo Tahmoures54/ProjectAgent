@@ -122,3 +122,38 @@ def test_assistant_http(client):
     data = response.get_json()
     assert data["ok"] is True
     assert "کانسرن" in data["answer"]
+
+
+def test_dashboard_project_search_and_status_filters_are_preserved(client, db_session):
+    company = Company(name="Dash Filter Co")
+    db_session.add(company)
+    db_session.flush()
+    admin = _user(db_session, "dash_filter_admin", "company_admin", company.id)
+    db_session.add_all([
+        Project(
+            company_id=company.id,
+            project_code="FILTER-A",
+            project_name="North Bridge",
+            industry="construction",
+            base_currency="IRR",
+            status="active",
+        ),
+        Project(
+            company_id=company.id,
+            project_code="FILTER-B",
+            project_name="South Plant",
+            industry="construction",
+            base_currency="IRR",
+            status="on_hold",
+        ),
+    ])
+    db_session.commit()
+    client.post("/login", data={"email": admin.email, "password": "pass1234"})
+
+    response = client.get("/dashboard?q=North&status=active")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "North Bridge" in html
+    assert "South Plant" not in html
+    assert 'value="North"' in html
+    assert 'value="active" selected' in html
