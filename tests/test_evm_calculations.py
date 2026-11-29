@@ -406,3 +406,125 @@ def test_historical_s_curve_does_not_use_live_baseline_before_effective_date(mon
     assert curve.ev[current] is None
     assert curve.pv[current] is None
     assert curve.ac[current] is None
+
+
+
+def test_contract_evm_uses_approved_snapshot_and_project_bac_allocation(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=11,
+        bac=Decimal("999"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("80"),
+        planned_progress_percentage=Decimal("99"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 1, 2),
+        weight_factor=None,
+    )
+    contract = SimpleNamespace(id=5, items=[live])
+    project = SimpleNamespace(
+        id=1,
+        company_id=2,
+        data_date=date(2026, 1, 6),
+    )
+    contract.project = project
+    snapshot = SimpleNamespace(
+        contract_id=5,
+        contract_item_id=11,
+        bac=Decimal("100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 1, 11),
+    )
+    baseline = SimpleNamespace(
+        items=[snapshot],
+        budget_at_completion=Decimal("200"),
+        version=7,
+        effective_from=date(2026, 1, 1),
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    result = evm.contract_evm(contract)
+
+    assert result.bac == Decimal("200")
+    assert result.ev == Decimal("100.00")
+    assert result.pv == Decimal("100.00")
+    assert result.ac == Decimal("80")
+    assert result.baseline_version == 7
+    assert result.baseline_basis == "approved_snapshot_linear_pv"
+
+
+def test_item_evm_uses_approved_snapshot_not_mutable_item_baseline(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=11,
+        bac=Decimal("999"),
+        adjusted_amount=Decimal("999"),
+        original_amount=Decimal("999"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("80"),
+        planned_progress_percentage=Decimal("99"),
+        baseline_start_date=date(2025, 1, 1),
+        baseline_end_date=date(2025, 1, 2),
+        weight_factor=None,
+    )
+    project = SimpleNamespace(id=1, company_id=2, data_date=date(2026, 1, 6))
+    contract = SimpleNamespace(project=project)
+    live.contract = contract
+    snapshot = SimpleNamespace(
+        contract_item_id=11,
+        bac=Decimal("100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 1, 11),
+    )
+    baseline = SimpleNamespace(
+        items=[snapshot],
+        budget_at_completion=Decimal("100"),
+        version=8,
+        effective_from=date(2026, 1, 1),
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    result = evm.item_evm(live)
+
+    assert result.bac == Decimal("100")
+    assert result.ev == Decimal("50.00")
+    assert result.pv == Decimal("50.00")
+    assert result.baseline_version == 8
+    assert result.baseline_basis == "approved_snapshot_linear_pv"
+
+
+def test_item_outside_approved_baseline_is_not_calculated_from_live_fields(monkeypatch):
+    from types import SimpleNamespace
+    import pms_app.utils.evm as evm
+
+    live = SimpleNamespace(
+        id=99,
+        bac=Decimal("500"),
+        actual_progress_percentage=Decimal("80"),
+        actual_cost=Decimal("100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 12, 31),
+    )
+    live.contract = SimpleNamespace(
+        project=SimpleNamespace(id=1, company_id=2, data_date=date(2026, 6, 1))
+    )
+    baseline = SimpleNamespace(
+        items=[
+            SimpleNamespace(contract_item_id=11, bac=Decimal("100"))
+        ],
+        budget_at_completion=Decimal("100"),
+        version=9,
+        effective_from=date(2026, 1, 1),
+    )
+    monkeypatch.setattr(evm, "resolve_project_baseline", lambda project, as_of=None: baseline)
+
+    result = evm.item_evm(live)
+
+    assert result.baseline_complete is False
+    assert result.baseline_basis == "item_not_in_approved_baseline"
+    assert result.as_dict()["bac"] is None
+    assert result.as_dict()["ev"] is None
