@@ -35,7 +35,7 @@
   <section class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4" aria-label="شاخص‌های پرتفوی">
     {% set stats = [
       {'title':'کل پروژه‌ها','value':total_projects|default(0),'desc':'پروژه‌های در دسترس شما','icon':'fa-diagram-project','tone':'sky'},
-      {'title':'قراردادها','value':total_contracts|default(0),'desc':'قراردادهای ثبت‌شده','icon':'fa-file-signature','tone':'emerald'},
+      {'title':'قراردادهای فعال','value':total_contracts|default(0),'desc':'تعهدات جاری در پروژه‌های شما','icon':'fa-file-signature','tone':'emerald'},
       {'title':'پروژه‌های در جریان','value':ongoing_projects|default(0),'desc':'وضعیت اجرایی فعال','icon':'fa-person-running','tone':'indigo'},
       {'title':'پروژه‌های تأخیردار','value':delayed_projects|default(0),'desc':'نیازمند بررسی برنامه','icon':'fa-clock','tone':'rose'}
     ] %}
