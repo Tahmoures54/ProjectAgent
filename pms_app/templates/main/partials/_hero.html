@@ -1,31 +1,43 @@
 {# Path: pms_app/templates/main/partials/_hero.html #}
-{% set days = free_days|default(90) %}
-{% set days_label = free_days_fa|default(days) %}
+{% set days_label = free_days_fa|default(free_days|default(90)) %}
 <section class="hero" aria-labelledby="hero-title">
-    <div class="container hero__inner">
-        <p class="hero__kicker">سامانه کنترل پروژه</p>
-        <h1 id="hero-title" class="hero__title">از برنامه تا هزینه؛<br>کنترل پروژه با دید یکپارچه</h1>
-        <span class="hero__rule" aria-hidden="true"></span>
-        <p class="hero__subtitle">
-            Project Agent برای <strong>تیم‌های کنترل پروژه و مدیریت پیمان</strong> ساخته شده است؛ با تمرکز بر ساختار شکست کار، قرارداد، پیشرفت و هزینه.
-            از از <strong>WBS و CBS</strong> تا <strong>EVM، دفتر هزینه تاریخ‌دار، گزارش روزانه تأییدمحور</strong> و
-            <strong>مدیریت کانسرن</strong>؛ همه در محدوده دسترسی شرکت و پروژه.
-        </p>
-
-        <div class="hero__cta">
-            {% if not current_user.is_authenticated %}
-                <a href="{{ url_for('auth.register') }}" class="btn btn--primary btn--lg">شروع رایگان {{ days_label }} روزه</a>
-                <a href="#features" class="btn btn--ghost btn--lg">قابلیت‌ها</a>
-            {% else %}
-                <a href="{{ url_for('main.dashboard') }}" class="btn btn--primary btn--lg">داشبورد من</a>
-                <a href="{{ url_for('projects.project_new') }}" class="btn btn--ghost btn--lg">پروژه جدید</a>
-            {% endif %}
-        </div>
-
-        <ul class="hero__trust">
-            <li>چرخه تأیید گزارش روزانه</li>
-            <li>محاسبات EVM و S-Curve</li>
-            <li>جداسازی داده شرکت‌ها</li>
-        </ul>
+  <div class="container hero__layout">
+    <div class="hero__inner">
+      <p class="hero__kicker"><span class="hero__kicker-mark"></span> سامانه تخصصی کنترل پروژه و مدیریت پیمان</p>
+      <h1 id="hero-title" class="hero__title">از برنامه تا هزینه؛<br><span>کنترل پروژه با دید یکپارچه</span></h1>
+      <span class="hero__rule" aria-hidden="true"></span>
+      <p class="hero__subtitle">
+        Project Agent برای <strong>تیم‌های کنترل پروژه و مدیریت پیمان</strong> ساخته شده است.
+        از <strong>WBS و CBS</strong> تا <strong>EVM، دفتر هزینه تاریخ‌دار، گزارش روزانه تأییدمحور</strong> و
+        <strong>مدیریت کانسرن</strong>؛ همه در محدوده دسترسی شرکت و پروژه.
+      </p>
+      <div class="hero__cta">
+        {% if not current_user.is_authenticated %}
+          <a href="{{ url_for('auth.register') }}" class="btn btn--primary btn--lg">شروع رایگان {{ days_label }} روزه <i class="fa-solid fa-arrow-left"></i></a>
+          <a href="{{ url_for('billing.pricing') }}" class="btn btn--ghost btn--lg">مشاهده تعرفه‌ها</a>
+        {% else %}
+          <a href="{{ url_for('main.dashboard') }}" class="btn btn--primary btn--lg">ورود به مرکز کنترل <i class="fa-solid fa-arrow-left"></i></a>
+          <a href="{{ url_for('projects.project_new') }}" class="btn btn--ghost btn--lg">ایجاد پروژه</a>
+        {% endif %}
+      </div>
+      <ul class="hero__trust">
+        <li>چرخه تأیید گزارش روزانه</li>
+        <li>محاسبات EVM و S-Curve</li>
+        <li>جداسازی داده شرکت‌ها</li>
+      </ul>
     </div>
+    <div class="hero-visual" aria-label="نمای شماتیک جریان کنترل پروژه">
+      <div class="hero-visual__top"><span>PROJECT CONTROL SYSTEM</span><span class="hero-visual__live"><i></i> نمای شماتیک</span></div>
+      <div class="hero-visual__headline">یک پروژه، یک منبع حقیقت</div>
+      <div class="hero-flow">
+        <div class="hero-flow__node"><span><i class="fa-solid fa-sitemap"></i></span><div><b>WBS / CBS</b><small>ساختار و مبنای کنترل</small></div></div>
+        <div class="hero-flow__connector"><i></i></div>
+        <div class="hero-flow__node"><span><i class="fa-solid fa-file-circle-check"></i></span><div><b>گزارش و هزینه</b><small>داده تاریخ‌دار و تأییدشده</small></div></div>
+        <div class="hero-flow__connector"><i></i></div>
+        <div class="hero-flow__node hero-flow__node--result"><span><i class="fa-solid fa-chart-line"></i></span><div><b>EVM و S-Curve</b><small>انحراف، روند و پیش‌بینی</small></div></div>
+      </div>
+      <div class="hero-visual__foot"><span>BASELINE</span><span>ACTUALS</span><span>CONTROL</span></div>
+      <p class="hero-visual__note">تصویر مفهومی رابط محصول است؛ داده عملکرد یا KPI واقعی نیست.</p>
+    </div>
+  </div>
 </section>
