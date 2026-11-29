@@ -37,6 +37,9 @@ def get_logs_directory() -> Path:
     custom_dir = os.getenv("PMS_LOG_DIR", "").strip()
     if custom_dir:
         path = Path(custom_dir).resolve()
+    elif os.getenv("VERCEL") == "1":
+        # Serverless deployment filesystems are read-only; /tmp is ephemeral.
+        return Path("/tmp/project-agent/logs")
     else:
         path = Path(__file__).parent / "logs"
 
@@ -45,7 +48,11 @@ def get_logs_directory() -> Path:
 
 
 def configure_app_logging(app) -> None:
-    """Add rotating file handler to Flask app logger."""
+    """Add rotating file handler locally; use platform stdout logs on Vercel."""
+    if os.getenv("VERCEL") == "1":
+        app.logger.info("File logging disabled on Vercel serverless; use platform runtime logs.")
+        return
+
     try:
         log_dir = get_logs_directory()
         log_file = log_dir / "app.log"
