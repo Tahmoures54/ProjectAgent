@@ -266,12 +266,22 @@ def _baseline_unavailable_result(baseline, basis: str) -> EVMResult:
     return result
 
 
-def _snapshot_item_result(snapshot, live, scale: Decimal, as_of: Optional[date]) -> EVMResult:
-    """Calculate an item against frozen BAC/dates and live operational progress/AC."""
+def _snapshot_item_result(snapshot, live, scale: Decimal, as_of: Optional[date], project=None) -> EVMResult:
+    """Calculate an item against frozen BAC/dates and live progress plus ledger AC."""
+    ledger_item = live
+    if ledger_item is None and project is not None:
+        ledger_item = type("LedgerItemRef", (), {
+            "id": snapshot.contract_item_id,
+            "company_id": getattr(project, "company_id", None),
+        })()
     return calculate_item_evm(
         bac=_d(snapshot.bac) * scale,
         progress_percent=getattr(live, "actual_progress_percentage", 0) if live is not None else 0,
-        actual_cost=_ledger_actual_cost(live, getattr(getattr(live, "contract", None), "project", None), as_of) if live is not None else None,
+        actual_cost=_ledger_actual_cost(
+            ledger_item,
+            project or getattr(getattr(live, "contract", None), "project", None),
+            as_of,
+        ),
         planned_progress_percent=None,
         baseline_start=snapshot.baseline_start_date,
         baseline_end=snapshot.baseline_end_date,
@@ -299,7 +309,7 @@ def item_evm(item, as_of: Optional[date] = None, *, use_approved_baseline: bool 
             )
             if snapshot is None:
                 return _baseline_unavailable_result(baseline, "item_not_in_approved_baseline")
-            result = _snapshot_item_result(snapshot, item, scale, report_date)
+            result = _snapshot_item_result(snapshot, item, scale, report_date, project)
             result.baseline_version = baseline.version
             result.baseline_effective_from = baseline.effective_from
             result.baseline_basis = "approved_snapshot_linear_pv"
@@ -347,7 +357,7 @@ def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
                 if getattr(item, "id", None) is not None
             }
             results = [
-                _snapshot_item_result(row, live_by_id.get(row.contract_item_id), scale, report_date)
+                _snapshot_item_result(row, live_by_id.get(row.contract_item_id), scale, report_date, project)
                 for row in snapshots
             ]
             result = aggregate_evm(results)
@@ -675,7 +685,7 @@ def generate_s_curve(
                 original_amount=None,
                 actual_progress_percentage=getattr(live, "actual_progress_percentage", 0) if live else 0,
                 actual_cost=_ledger_actual_cost(live, project, as_of) if live else None,
-                company_id=getattr(live, "company_id", None) if live else None,
+                company_id=(getattr(live, "company_id", None) if live else getattr(project, "company_id", None)),
                 baseline_start_date=snapshot.baseline_start_date,
                 baseline_end_date=snapshot.baseline_end_date,
                 actual_start_date=getattr(live, "actual_start_date", None) if live else None,
