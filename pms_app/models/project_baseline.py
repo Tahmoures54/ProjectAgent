@@ -36,10 +36,10 @@ class ProjectBaseline(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
-    project = db.relationship("Project", backref=db.backref("baselines", lazy="dynamic"))
-    company = db.relationship("Company", lazy="joined")
-    created_by = db.relationship("User", foreign_keys=[created_by_id], lazy="joined")
-    approved_by = db.relationship("User", foreign_keys=[approved_by_id], lazy="joined")
+    project = db.relationship("Project", backref=db.backref("baselines", lazy="dynamic"), lazy="select")
+    company = db.relationship("Company", lazy="select")
+    created_by = db.relationship("User", foreign_keys=[created_by_id], lazy="select")
+    approved_by = db.relationship("User", foreign_keys=[approved_by_id], lazy="select")
     items = db.relationship(
         "ProjectBaselineItem",
         back_populates="baseline",
@@ -89,8 +89,8 @@ class ProjectBaselineItem(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     baseline = db.relationship("ProjectBaseline", back_populates="items")
-    contract_item = db.relationship("ContractItem", lazy="joined")
-    contract = db.relationship("Contract", lazy="joined")
+    contract_item = db.relationship("ContractItem", lazy="select")
+    contract = db.relationship("Contract", lazy="select")
 
     __table_args__ = (
         db.UniqueConstraint("baseline_id", "contract_item_id", name="uq_project_baseline_items_item"),
