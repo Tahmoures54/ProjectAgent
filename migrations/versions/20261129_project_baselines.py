@@ -79,6 +79,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Baseline snapshots are control records; do not silently erase approved
-    # project-control history during a routine downgrade.
-    raise RuntimeError("Project baseline history is retained; restore from a verified backup to reverse this migration.")
+    op.drop_table("project_baseline_items")
+    op.drop_table("project_baselines")
