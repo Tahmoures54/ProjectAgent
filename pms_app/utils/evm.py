@@ -506,7 +506,8 @@ def generate_s_curve(
     as_of = as_of or getattr(project, "data_date", None) or date.today()
     grouped_history = _history_by_item(progress_history)
     selected_baseline = resolve_project_baseline(project, as_of=as_of)
-    baseline_complete = not (selected_baseline is None and has_project_baseline_history(project))
+    baseline_history_exists = selected_baseline is None and has_project_baseline_history(project)
+    baseline_complete = not baseline_history_exists
     baseline_version = None
     baseline_effective_from = None
     baseline_basis = (
