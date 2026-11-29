@@ -251,8 +251,10 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
     report_date = as_of or getattr(project, "data_date", None)
     baseline = resolve_project_baseline(project, as_of=report_date)
     live_items = {}
+    all_live_items = []
     for contract in getattr(project, "contracts", []):
         for item in getattr(contract, "items", []) or []:
+            all_live_items.append(item)
             item_id = getattr(item, "id", None)
             if item_id is not None:
                 live_items[item_id] = item
@@ -266,7 +268,7 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
         return result
 
     if baseline is None:
-        results = [item_evm(item, as_of=report_date) for item in live_items.values()]
+        results = [item_evm(item, as_of=report_date) for item in all_live_items]
         result = aggregate_evm(results)
         result.baseline_basis = "unapproved_current_fields"
         return result
