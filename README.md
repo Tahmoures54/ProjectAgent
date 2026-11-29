@@ -84,18 +84,18 @@ http://127.0.0.1:5000
 
 ```bash
 cp .env.example .env
-# SECRET_KEY را عوض کنید. POSTGRES_PASSWORD را هم عوض کنید.
+# SECRET_KEY و POSTGRES_PASSWORD را با مقادیر تصادفی یکتا جایگزین کنید.
 docker compose up -d --build
 curl http://127.0.0.1:5000/health
 ```
 
-Compose سرویس `db` را بالا می‌آورد، یک‌بار `flask db upgrade` را اجرا می‌کند و بعد Gunicorn را بالا می‌آورد. `DATABASE_URL` داخل Compose همیشه به همان Postgres است و آدرس Neon داخل `.env` را برای این حالت نادیده می‌گیرد.
+Compose بدون مقدار صریح `POSTGRES_PASSWORD` اصلاً بالا نمی‌آید؛ رمز پیش‌فرض قابل حدس ندارد. پورت Gunicorn فقط روی `127.0.0.1:5000` میزبان bind می‌شود و از اینترنت مستقیم در دسترس نیست. Compose سرویس `db` را بالا می‌آورد، یک‌بار `flask db upgrade` را اجرا می‌کند و بعد Gunicorn را بالا می‌آورد. `DATABASE_URL` داخل Compose همیشه به همان Postgres است و آدرس Neon داخل `.env` را برای این حالت نادیده می‌گیرد.
 
 ورود روی HTTP ساده فقط وقتی کار می‌کند که `SESSION_COOKIE_SECURE=0` باشد. پشت TLS آن را `1` کنید. نمونه Nginx با گواهی در [`deploy/nginx/nginx.tls.conf`](deploy/nginx/nginx.tls.conf) است:
 
 ```bash
 # بعد از گذاشتن fullchain.pem و privkey.pem در deploy/nginx/ssl
-# volume nginx را به nginx.tls.conf تغییر دهید، سپس:
+# volume فایل تنظیمات Nginx را از `nginx.conf` به `nginx.tls.conf` تغییر دهید؛ پورت‌های 80 و 443 در Compose منتشر شده‌اند. سپس:
 docker compose --profile edge up -d --build
 ```
 
