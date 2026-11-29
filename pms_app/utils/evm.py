@@ -269,6 +269,8 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
     if not complete:
         result = aggregate_evm([])
         result.baseline_complete = False
+        result.ac = None
+        result.ac_complete = False
         result.baseline_basis = "approved_snapshot_incomplete"
         result.baseline_version = baseline.version
         result.baseline_effective_from = baseline.effective_from
