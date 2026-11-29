@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import event, inspect
+from sqlalchemy import event, inspect, select
 
 from pms_app.extensions import db
 
@@ -135,7 +135,7 @@ def _protect_baseline_delete(mapper, connection, target):
 @event.listens_for(ProjectBaselineItem, "before_delete")
 def _protect_baseline_item(mapper, connection, target):
     baseline_status = connection.execute(
-        db.select(ProjectBaseline.status).where(ProjectBaseline.id == target.baseline_id)
+        select(ProjectBaseline.status).where(ProjectBaseline.id == target.baseline_id)
     ).scalar_one_or_none()
     if baseline_status != "draft":
         raise ValueError("Items in approved or superseded baselines are immutable")
