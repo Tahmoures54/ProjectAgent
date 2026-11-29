@@ -89,13 +89,13 @@ def test_project_evm_uses_posted_ledger_and_never_legacy_actual_cost(db_session,
 def test_s_curve_uses_cost_date_and_posting_cutoff_for_historical_ac(db_session, monkeypatch):
     company, project, item = _project_with_item(db_session)
     _post_cost(
-        db_session, company, project, item,
+        db_session, company, project, item, monkeypatch,
         cost_date=date(2026, 1, 10),
         amount="100",
         posted_at=datetime.combine(date(2026, 1, 11), time.min),
     )
     _post_cost(
-        db_session, company, project, item,
+        db_session, company, project, item, monkeypatch,
         cost_date=date(2026, 2, 10),
         amount="50",
         posted_at=datetime.combine(date(2026, 2, 11), time.min),
