@@ -120,7 +120,12 @@ def _protect_approved_baseline(mapper, connection, target):
     # transition to superseded when a replacement is approved.
     if target.status == "superseded" and changed.issubset({"status", "updated_at"}):
         return
-    if state.attrs.status.history.deleted and state.attrs.status.history.deleted[0] == "draft":
+    if (
+        state.attrs.status.history.deleted
+        and state.attrs.status.history.deleted[0] == "draft"
+        and target.status == "approved"
+        and changed.issubset({"status", "updated_at", "approved_at", "approved_by_id"})
+    ):
         return
     raise ValueError("Approved or superseded baseline snapshots are immutable")
 
