@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: pms
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}
       POSTGRES_DB: pms
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -36,7 +36,7 @@ services:
       PMS_ENV: production
       PMS_AUTO_CREATE_DB: "0"
       AUTO_DB_UPGRADE: "0"
-      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:-pms}@db:5432/pms
+      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}@db:5432/pms
     depends_on:
       db:
         condition: service_healthy
@@ -58,8 +58,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # The application port is only exposed on the host loopback interface.
+    # The edge proxy reaches web:5000 over the private Compose network.
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - ./logs:/app/logs
 
@@ -72,8 +74,10 @@ services:
       - web
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/ssl:/etc/nginx/ssl:ro
 
 volumes:
   pgdata:
