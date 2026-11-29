@@ -213,32 +213,128 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
     )
 
 
-def item_evm(item, as_of: Optional[date] = None) -> EVMResult:
-    # Prefer model bac property (handles qty×price)
+def _approved_baseline_context(project, as_of: Optional[date] = None):
+    """Return the effective immutable baseline and its project-wide BAC scale."""
+    baseline = resolve_project_baseline(project, as_of=as_of)
+    if baseline is None:
+        return None, False, Decimal("1")
+    rows = list(getattr(baseline, "items", []) or [])
+    values = [getattr(row, "bac", None) for row in rows]
+    budget = getattr(baseline, "budget_at_completion", None)
+    complete = bool(rows) and budget is not None and all(value is not None for value in values)
+    item_total = sum((_d(value) for value in values if value is not None), Decimal("0"))
+    if complete and _d(budget) > 0 and item_total <= 0:
+        complete = False
+    scale = (_d(budget) / item_total) if complete and item_total > 0 else Decimal("1")
+    return baseline, complete, scale
+
+
+def _baseline_unavailable_result(baseline, basis: str) -> EVMResult:
+    result = aggregate_evm([])
+    result.baseline_complete = False
+    result.ac = None
+    result.ac_complete = False
+    result.baseline_basis = basis
+    if baseline is not None:
+        result.baseline_version = baseline.version
+        result.baseline_effective_from = baseline.effective_from
+    return result
+
+
+def _snapshot_item_result(snapshot, live, scale: Decimal, as_of: Optional[date]) -> EVMResult:
+    """Calculate an item against frozen BAC/dates and live operational progress/AC."""
+    return calculate_item_evm(
+        bac=_d(snapshot.bac) * scale,
+        progress_percent=getattr(live, "actual_progress_percentage", 0) if live is not None else 0,
+        actual_cost=getattr(live, "actual_cost", None) if live is not None else None,
+        planned_progress_percent=None,
+        baseline_start=snapshot.baseline_start_date,
+        baseline_end=snapshot.baseline_end_date,
+        as_of=as_of,
+        weight=getattr(live, "weight_factor", None) if live is not None else None,
+    )
+
+
+def item_evm(item, as_of: Optional[date] = None, *, use_approved_baseline: bool = True) -> EVMResult:
+    """Calculate item EVM from its project's effective approved snapshot when available."""
+    contract = getattr(item, "contract", None)
+    project = getattr(contract, "project", None) if contract is not None else None
+    if use_approved_baseline and project is not None:
+        report_date = as_of or getattr(project, "data_date", None)
+        baseline, complete, scale = _approved_baseline_context(project, report_date)
+        if baseline is None and has_project_baseline_history(project):
+            return _baseline_unavailable_result(None, "no_baseline_effective_on_report_date")
+        if baseline is not None:
+            if not complete:
+                return _baseline_unavailable_result(baseline, "approved_snapshot_incomplete")
+            item_id = getattr(item, "id", None)
+            snapshot = next(
+                (row for row in baseline.items if row.contract_item_id == item_id),
+                None,
+            )
+            if snapshot is None:
+                return _baseline_unavailable_result(baseline, "item_not_in_approved_baseline")
+            result = _snapshot_item_result(snapshot, item, scale, report_date)
+            result.baseline_version = baseline.version
+            result.baseline_effective_from = baseline.effective_from
+            result.baseline_basis = "approved_snapshot_linear_pv"
+            return result
+
+    # Legacy fallback is retained only when no approved baseline history exists.
     bac = getattr(item, "bac", None)
     if bac is None:
-        bac = item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
-
-    progress = item.actual_progress_percentage or 0
-    planned = getattr(item, "planned_progress_percentage", None)
-    ac = item.actual_cost
-
+        adjusted = getattr(item, "adjusted_amount", None)
+        bac = adjusted if adjusted is not None else getattr(item, "original_amount", None)
     return calculate_item_evm(
         bac=bac,
-        progress_percent=progress,
-        actual_cost=ac,
-        planned_progress_percent=planned,
-        baseline_start=item.baseline_start_date,
-        baseline_end=item.baseline_end_date,
+        progress_percent=getattr(item, "actual_progress_percentage", 0) or 0,
+        actual_cost=getattr(item, "actual_cost", None),
+        planned_progress_percent=getattr(item, "planned_progress_percentage", None),
+        baseline_start=getattr(item, "baseline_start_date", None),
+        baseline_end=getattr(item, "baseline_end_date", None),
         as_of=as_of,
-        weight=item.weight_factor,
+        weight=getattr(item, "weight_factor", None),
     )
 
 
 def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
+    """Aggregate contract EVM using only its rows in the effective project baseline."""
     items = list(contract.items) if hasattr(contract, "items") else []
-    results = [item_evm(it, as_of=as_of) for it in items]
-    return aggregate_evm(results)
+    project = getattr(contract, "project", None)
+    report_date = as_of or getattr(project, "data_date", None)
+    if project is not None:
+        baseline, complete, scale = _approved_baseline_context(project, report_date)
+        if baseline is None and has_project_baseline_history(project):
+            return _baseline_unavailable_result(None, "no_baseline_effective_on_report_date")
+        if baseline is not None:
+            if not complete:
+                return _baseline_unavailable_result(baseline, "approved_snapshot_incomplete")
+            contract_id = getattr(contract, "id", None)
+            snapshots = [
+                row for row in baseline.items
+                if contract_id is not None and row.contract_id == contract_id
+            ]
+            if not snapshots:
+                return _baseline_unavailable_result(baseline, "contract_not_in_approved_baseline")
+            live_by_id = {
+                getattr(item, "id", None): item
+                for item in items
+                if getattr(item, "id", None) is not None
+            }
+            results = [
+                _snapshot_item_result(row, live_by_id.get(row.contract_item_id), scale, report_date)
+                for row in snapshots
+            ]
+            result = aggregate_evm(results)
+            result.baseline_version = baseline.version
+            result.baseline_effective_from = baseline.effective_from
+            result.baseline_basis = "approved_snapshot_linear_pv"
+            return result
+
+    results = [item_evm(it, as_of=report_date, use_approved_baseline=False) for it in items]
+    result = aggregate_evm(results)
+    result.baseline_basis = "unapproved_current_fields"
+    return result
 
 
 def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
