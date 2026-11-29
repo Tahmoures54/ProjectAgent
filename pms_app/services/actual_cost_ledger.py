@@ -10,6 +10,8 @@ from sqlalchemy import func
 from pms_app.extensions import db
 from pms_app.models.actual_cost import ActualCostEntry
 from pms_app.models.item import ContractItem
+from pms_app.models.contract import Contract
+from pms_app.models.project import Project
 
 
 def _money(value) -> Decimal:
@@ -28,11 +30,14 @@ def create_draft_cost_entry(*, company_id: int, project_id: int, contract_item_i
                             source_reference: Optional[str] = None,
                             description: Optional[str] = None) -> ActualCostEntry:
     item = (
-        ContractItem.query.join(ContractItem.contract)
+        ContractItem.query.join(Contract, ContractItem.contract_id == Contract.id)
+        .join(Project, Contract.project_id == Project.id)
         .filter(
             ContractItem.id == int(contract_item_id),
             ContractItem.company_id == int(company_id),
-            ContractItem.contract.has(project_id=int(project_id)),
+            Contract.company_id == int(company_id),
+            Contract.project_id == int(project_id),
+            Project.company_id == int(company_id),
         )
         .with_for_update()
         .first()
@@ -91,6 +96,8 @@ def reverse_cost_entry(entry_id: int, *, company_id: int, cost_date: date,
         raise ValueError("سند معکوس را نمی‌توان دوباره معکوس کرد.")
     if not isinstance(cost_date, date):
         raise ValueError("تاریخ سند معکوس نامعتبر است.")
+    if cost_date < original.cost_date:
+        raise ValueError("تاریخ سند معکوس نمی‌تواند قبل از سند اصلی باشد.")
     if ActualCostEntry.query.filter_by(reversal_of_id=original.id).first() is not None:
         raise ValueError("برای این سند قبلاً سند معکوس ثبت شده است.")
     from pms_app.models.actual_cost import utcnow
