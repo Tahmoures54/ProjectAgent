@@ -264,6 +264,8 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
     known_bac = [getattr(row, "bac", None) for row in snapshot_items]
     budget = getattr(baseline, "budget_at_completion", None)
     complete = bool(snapshot_items) and budget is not None and all(value is not None for value in known_bac)
+    if complete and _d(budget) > 0 and sum((_d(value) for value in known_bac), Decimal("0")) <= 0:
+        complete = False
     if not complete:
         result = aggregate_evm([])
         result.baseline_complete = False
@@ -320,6 +322,7 @@ class SCurveData:
     ev_history: bool = False
     ev_history_partial: bool = False
     ac_history: bool = False
+    ac_complete: bool = True
     baseline_complete: bool = True
     baseline_version: Optional[int] = None
     baseline_effective_from: Optional[date] = None
@@ -336,6 +339,7 @@ class SCurveData:
             "ev_history": self.ev_history,
             "ev_history_partial": self.ev_history_partial,
             "ac_history": self.ac_history,
+            "ac_complete": self.ac_complete,
             "baseline_complete": self.baseline_complete,
             "baseline_version": self.baseline_version,
             "baseline_effective_from": self.baseline_effective_from.isoformat() if self.baseline_effective_from else None,
@@ -509,6 +513,8 @@ def generate_s_curve(
         budget = getattr(selected_baseline, "budget_at_completion", None)
         baseline_complete = bool(snapshots) and budget is not None and all(v is not None for v in values)
         item_total = sum((_d(v) for v in values if v is not None), Decimal("0"))
+        if baseline_complete and _d(budget) > 0 and item_total <= 0:
+            baseline_complete = False
         scale = (_d(budget) / item_total) if baseline_complete and item_total > 0 else Decimal("1")
         live_by_id = {getattr(item, "id", None): item for item in live_items}
         items = []
@@ -598,6 +604,7 @@ def generate_s_curve(
             item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
         ))
         progress = _progress_percent(item.actual_progress_percentage)
+        ac_known = getattr(item, "actual_cost", None) is not None
         ac = _d(item.actual_cost)
         ev_final = _q(bac * progress / Decimal("100"))
 
@@ -623,6 +630,7 @@ def generate_s_curve(
             "bac": bac,
             "ev_final": ev_final,
             "ac_final": ac,
+            "ac_known": ac_known,
             "b_start": b_start,
             "b_end": b_end,
         })
@@ -633,6 +641,7 @@ def generate_s_curve(
     ac_series = []
     date_strs = []
     current_ev = sum((entry["ev_final"] for entry in item_data), Decimal("0"))
+    current_ac_complete = all(entry["ac_known"] for entry in item_data)
     current_ac = sum((entry["ac_final"] for entry in item_data), Decimal("0"))
     ev_history = False
     ev_history_partial = bool(grouped_history) and tracked_items < len(item_data)
@@ -648,7 +657,7 @@ def generate_s_curve(
         pv_series.append(float(_q(cum_pv)) if baseline_valid else None)
         if not baseline_complete:
             ev_series.append(None)
-            ac_series.append(float(_q(current_ac)) if point == as_of else None)
+            ac_series.append(float(_q(current_ac)) if point == as_of and current_ac_complete else None)
         elif point < as_of and grouped_history:
             historical = Decimal("0")
             saw_tracked = False
@@ -670,7 +679,7 @@ def generate_s_curve(
             ac_series.append(None)
         else:
             ev_series.append(float(_q(current_ev)))
-            ac_series.append(float(_q(current_ac)))
+            ac_series.append(float(_q(current_ac)) if current_ac_complete else None)
 
     return SCurveData(
         labels=labels,
@@ -682,6 +691,7 @@ def generate_s_curve(
         ev_history=ev_history,
         ev_history_partial=ev_history_partial,
         ac_history=False,
+        ac_complete=current_ac_complete,
         baseline_complete=baseline_complete,
         baseline_version=baseline_version,
         baseline_effective_from=baseline_effective_from,
