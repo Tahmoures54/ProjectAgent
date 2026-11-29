@@ -1,7 +1,7 @@
 """Application services for the append-only actual-cost ledger."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
@@ -126,6 +126,9 @@ def actual_cost_as_of(*, company_id: int, project_id: int, contract_item_id: int
             ActualCostEntry.contract_item_id == int(contract_item_id),
             ActualCostEntry.cost_date <= as_of,
             ActualCostEntry.status == "posted",
+            # A back-dated document posted after the reporting cut-off must
+            # not rewrite what was knowable in a historical report.
+            ActualCostEntry.posted_at < datetime.combine(as_of + timedelta(days=1), time.min),
         )
         .group_by(ActualCostEntry.currency)
         .all()
