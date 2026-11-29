@@ -134,3 +134,57 @@ def test_empty_contract_does_not_hide_project_planned_value():
 
     assert result.pv == Decimal("60.00")
     assert result.spi is not None
+
+def test_missing_actual_cost_is_not_treated_as_zero():
+    from pms_app.utils.evm import calculate_item_evm
+
+    result = calculate_item_evm(
+        bac=1000,
+        progress_percent=50,
+        actual_cost=None,
+        planned_progress_percent=40,
+    )
+
+    assert result.ac is None
+    assert result.ac_complete is False
+    assert result.ev == Decimal("500.00")
+    assert result.cv is None
+    assert result.cpi is None
+    assert result.eac is None
+    assert result.etc is None
+    assert result.vac is None
+    assert result.tcpi is None
+    assert result.as_dict()["ac"] is None
+    assert result.as_dict()["ac_complete"] is False
+
+
+def test_partial_project_actual_cost_does_not_produce_project_cost_indices():
+    from pms_app.utils.evm import calculate_item_evm
+
+    complete = calculate_item_evm(
+        bac=100,
+        progress_percent=50,
+        actual_cost=40,
+        planned_progress_percent=45,
+    )
+    missing = calculate_item_evm(
+        bac=100,
+        progress_percent=20,
+        actual_cost=None,
+        planned_progress_percent=25,
+    )
+
+    result = aggregate_evm([complete, missing])
+
+    assert result.ac is None
+    assert result.ac_complete is False
+    assert result.cv is None
+    assert result.cpi is None
+    assert result.eac is None
+    assert result.etc is None
+    assert result.vac is None
+    assert result.tcpi is None
+    # Schedule indices remain valid because PV is complete.
+    assert result.sv is not None
+    assert result.spi is not None
+

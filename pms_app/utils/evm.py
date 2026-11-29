@@ -37,7 +37,7 @@ def _safe_div(numerator: Decimal, denominator: Decimal) -> Optional[Decimal]:
 class EVMResult:
     bac: Decimal = Decimal("0")
     ev: Decimal = Decimal("0")
-    ac: Decimal = Decimal("0")
+    ac: Optional[Decimal] = Decimal("0")
     pv: Optional[Decimal] = None
     percent_complete: Decimal = Decimal("0")
     cv: Optional[Decimal] = None
@@ -48,6 +48,8 @@ class EVMResult:
     etc: Optional[Decimal] = None
     vac: Optional[Decimal] = None
     tcpi: Optional[Decimal] = None
+    # False means one or more cost records are unknown, not zero.
+    ac_complete: bool = True
 
     def as_dict(self) -> dict:
         def fmt(v: Optional[Decimal]):
@@ -59,6 +61,7 @@ class EVMResult:
             "bac": fmt(self.bac),
             "ev": fmt(self.ev),
             "ac": fmt(self.ac),
+            "ac_complete": self.ac_complete,
             "pv": fmt(self.pv),
             "percent_complete": float(_q(self.percent_complete, "0.01")),
             "cv": fmt(self.cv),
@@ -85,7 +88,7 @@ def calculate_item_evm(
 ) -> EVMResult:
     bac_d = _d(bac)
     progress = max(Decimal("0"), min(_d(progress_percent), Decimal("100")))
-    ac_d = _d(actual_cost)
+    ac_d = _d(actual_cost) if actual_cost is not None else None
 
     ev = _q(bac_d * (progress / Decimal("100")))
 
@@ -102,25 +105,26 @@ def calculate_item_evm(
             planned_pct = Decimal(elapsed) / Decimal(total_days)
             pv = _q(bac_d * planned_pct)
 
-    cv = _q(ev - ac_d)
+    cv = _q(ev - ac_d) if ac_d is not None else None
     sv = _q(ev - pv) if pv is not None else None
 
-    # CPI is undefined when no actual cost has been recorded; do not invent 1.0.
-    cpi = _safe_div(ev, ac_d) if ac_d > 0 else None
+    # Unknown AC is not equivalent to a recorded zero-cost value.
+    cpi = _safe_div(ev, ac_d) if ac_d is not None and ac_d > 0 else None
     spi = _safe_div(ev, pv) if pv and pv > 0 else None
 
     eac = None
-    if cpi and cpi > 0:
-        eac = _q(bac_d / cpi)
-    elif ac_d > 0 and progress > 0:
-        eac = _q(ac_d + (bac_d - ev))
+    if ac_d is not None:
+        if cpi and cpi > 0:
+            eac = _q(bac_d / cpi)
+        elif ac_d > 0 and progress > 0:
+            eac = _q(ac_d + (bac_d - ev))
 
-    etc = _q(eac - ac_d) if eac is not None else None
+    etc = _q(eac - ac_d) if eac is not None and ac_d is not None else None
     vac = _q(bac_d - eac) if eac is not None else None
 
     remaining_work = bac_d - ev
-    remaining_funds = bac_d - ac_d
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds != 0 else None
+    remaining_funds = bac_d - ac_d if ac_d is not None else None
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
 
     return EVMResult(
         bac=bac_d,
@@ -136,6 +140,7 @@ def calculate_item_evm(
         etc=etc,
         vac=vac,
         tcpi=_q(tcpi, "0.0001") if tcpi is not None else None,
+        ac_complete=ac_d is not None,
     )
 
 
@@ -145,7 +150,8 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
 
     total_bac = sum((r.bac for r in results), Decimal("0"))
     total_ev = sum((r.ev for r in results), Decimal("0"))
-    total_ac = sum((r.ac for r in results), Decimal("0"))
+    ac_complete = all(r.ac_complete and r.ac is not None for r in results)
+    total_ac = sum(((r.ac or Decimal("0")) for r in results), Decimal("0"))
 
     # Partial PV totals are misleading: require a planned-value basis for every result.
     total_pv = None
@@ -156,29 +162,30 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
     if total_bac > 0:
         percent = _q((total_ev / total_bac) * Decimal("100"), "0.01")
 
-    cv = _q(total_ev - total_ac)
+    cv = _q(total_ev - total_ac) if ac_complete else None
     sv = _q(total_ev - total_pv) if total_pv is not None else None
 
-    cpi = _safe_div(total_ev, total_ac) if total_ac > 0 else None
+    cpi = _safe_div(total_ev, total_ac) if ac_complete and total_ac > 0 else None
     spi = _safe_div(total_ev, total_pv) if total_pv and total_pv > 0 else None
 
     eac = None
-    if cpi and cpi > 0:
-        eac = _q(total_bac / cpi)
-    elif total_ac > 0 and percent > 0:
-        eac = _q(total_ac + (total_bac - total_ev))
+    if ac_complete:
+        if cpi and cpi > 0:
+            eac = _q(total_bac / cpi)
+        elif total_ac > 0 and percent > 0:
+            eac = _q(total_ac + (total_bac - total_ev))
 
     etc = _q(eac - total_ac) if eac is not None else None
     vac = _q(total_bac - eac) if eac is not None else None
 
     remaining_work = total_bac - total_ev
-    remaining_funds = total_bac - total_ac
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds != 0 else None
+    remaining_funds = total_bac - total_ac if ac_complete else None
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
 
     return EVMResult(
         bac=total_bac,
         ev=total_ev,
-        ac=total_ac,
+        ac=total_ac if ac_complete else None,
         pv=total_pv,
         percent_complete=percent,
         cv=cv,
@@ -189,6 +196,7 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
         etc=etc,
         vac=vac,
         tcpi=_q(tcpi, "0.0001") if tcpi is not None else None,
+        ac_complete=ac_complete,
     )
 
 
