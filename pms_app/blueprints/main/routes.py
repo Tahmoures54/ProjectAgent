@@ -17,6 +17,7 @@ from flask import (
     jsonify,
 )
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 
 from pms_app.models.project import Project
 from pms_app.models.subscription import Subscription
@@ -128,7 +129,7 @@ def dashboard():
     if search_term:
         pattern = f"%{search_term}%"
         query = query.filter(
-            db.or_(
+            or_(
                 Project.project_name.ilike(pattern),
                 Project.project_code.ilike(pattern),
             )
