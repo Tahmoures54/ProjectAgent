@@ -1,0 +1,140 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from pms_app.models.company import Company
+from pms_app.models.contract import Contract
+from pms_app.models.item import ContractItem
+from pms_app.models.project import Project
+from pms_app.models.project_baseline import ProjectBaseline
+from pms_app.models.user import User
+from pms_app.services.project_baseline import approve_baseline, create_draft_baseline
+
+
+def _project_with_items(session, code="BASELINE"):
+    company = Company(name=f"{code} Co")
+    session.add(company)
+    session.flush()
+    user = User(email=f"{code.lower()}@example.com", company_id=company.id)
+    user.set_password("Test-password-123!")
+    session.add(user)
+    project = Project(
+        company_id=company.id,
+        project_code=code,
+        project_name=f"{code} Project",
+        industry="construction",
+        base_currency="IRR",
+        status="active",
+        baseline_start_date=date(2026, 1, 1),
+        baseline_finish_date=date(2026, 12, 31),
+    )
+    session.add(project)
+    session.flush()
+    contract = Contract(
+        company_id=company.id,
+        project_id=project.id,
+        contract_number=f"C-{code}",
+        contract_title="Main contract",
+        contract_type="EPC",
+        pricing_model="lumpsum",
+        currency="IRR",
+        status="active",
+    )
+    session.add(contract)
+    session.flush()
+    item = ContractItem(
+        company_id=company.id,
+        contract_id=contract.id,
+        title="Civil works",
+        wbs_code="1.1",
+        cbs_code="CIV",
+        original_amount=Decimal("1000"),
+        adjusted_amount=Decimal("1100"),
+        baseline_start_date=date(2026, 1, 1),
+        baseline_end_date=date(2026, 6, 30),
+        sort_order=1,
+    )
+    session.add(item)
+    session.commit()
+    return project, user, item
+
+
+def test_baseline_draft_snapshots_values_and_does_not_mutate_source(db_session):
+    project, user, item = _project_with_items(db_session)
+    baseline = create_draft_baseline(project.id, user_id=user.id, effective_from=date(2026, 1, 1))
+    db_session.commit()
+
+    assert baseline.version == 1
+    assert baseline.status == "draft"
+    assert baseline.baseline_start_date == date(2026, 1, 1)
+    assert baseline.baseline_finish_date == date(2026, 12, 31)
+    assert baseline.budget_at_completion == Decimal("1100")
+    assert baseline.currency == "IRR"
+    assert len(baseline.items) == 1
+    snapshot = baseline.items[0]
+    assert snapshot.contract_item_id == item.id
+    assert snapshot.bac == Decimal("1100.00")
+    assert snapshot.wbs_code == "1.1"
+    assert snapshot.planned_progress_curve is None
+    assert item.adjusted_amount == Decimal("1100")
+
+
+def test_approving_new_baseline_supersedes_previous_without_overwriting(db_session):
+    project, user, item = _project_with_items(db_session, "BASELINE2")
+    first = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+    approve_baseline(first.id, approver_id=user.id)
+    db_session.commit()
+
+    item.adjusted_amount = Decimal("1250")
+    db_session.commit()
+    second = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+
+    assert second.version == 2
+    assert second.items[0].bac == Decimal("1250.00")
+
+    approve_baseline(second.id, approver_id=user.id)
+    db_session.commit()
+    db_session.refresh(first)
+    db_session.refresh(second)
+
+    assert first.status == "superseded"
+    assert second.status == "approved"
+    assert first.items[0].bac == Decimal("1100.00")
+    assert second.items[0].bac == Decimal("1250.00")
+
+
+def test_only_one_approved_baseline_per_project_is_allowed(db_session):
+    project, user, _ = _project_with_items(db_session, "BASELINE3")
+    first = create_draft_baseline(project.id, user_id=user.id)
+    second = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+    approve_baseline(first.id, approver_id=user.id)
+    db_session.commit()
+
+    second.status = "approved"
+    with pytest.raises(Exception):
+        db_session.commit()
+    db_session.rollback()
+
+
+
+def test_approved_baseline_snapshot_cannot_be_modified_or_deleted(db_session):
+    project, user, _ = _project_with_items(db_session, "BASELINE4")
+    baseline = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+    approve_baseline(baseline.id, approver_id=user.id)
+    db_session.commit()
+
+    baseline.items[0].bac = Decimal("9999")
+    with pytest.raises(ValueError, match="immutable"):
+        db_session.flush()
+    db_session.rollback()
+
+    baseline = db_session.get(ProjectBaseline, baseline.id)
+    with pytest.raises(ValueError, match="cannot be deleted"):
+        db_session.delete(baseline)
+        db_session.flush()
+    db_session.rollback()

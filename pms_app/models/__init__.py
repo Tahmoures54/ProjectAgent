@@ -9,6 +9,7 @@ from .plan import Plan  # noqa: F401
 from .company import Company  # noqa: F401
 from .project_membership import ProjectMembership  # noqa: F401
 from .project import Project  # noqa: F401
+from .project_baseline import ProjectBaseline, ProjectBaselineItem  # noqa: F401
 from .user import User  # noqa: F401
 from .contract import Contract  # noqa: F401
 from .item import ContractItem  # noqa: F401
@@ -27,6 +28,8 @@ __all__ = [
     "Company",
     "ProjectMembership",
     "Project",
+    "ProjectBaseline",
+    "ProjectBaselineItem",
     "User",
     "Contract",
     "ContractItem",

@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import lazyload
+
+from pms_app.extensions import db
+from pms_app.models.contract import Contract
+from pms_app.models.item import ContractItem
+from pms_app.models.project import Project
+from pms_app.models.project_baseline import ProjectBaseline, ProjectBaselineItem
+
+
+def create_draft_baseline(
+    project_id: int,
+    *,
+    user_id: Optional[int],
+    effective_from: Optional[date] = None,
+    source: Optional[str] = None,
+    notes: Optional[str] = None,
+) -> ProjectBaseline:
+    """Create the next numbered draft and snapshot the project's current WBS/CBS values.
+
+    Callers must enforce project authorization before invoking this service.
+    """
+    project = db.session.execute(
+        select(Project).options(lazyload("*")).where(Project.id == project_id).with_for_update()
+    ).scalar_one_or_none()
+    if project is None:
+        raise LookupError("Project not found")
+
+    latest_version = db.session.query(func.max(ProjectBaseline.version)).filter(
+        ProjectBaseline.project_id == project.id
+    ).scalar()
+    baseline = ProjectBaseline(
+        company_id=project.company_id,
+        project_id=project.id,
+        version=int(latest_version or 0) + 1,
+        status="draft",
+        effective_from=effective_from,
+        baseline_start_date=project.baseline_start_date,
+        baseline_finish_date=project.baseline_finish_date,
+        budget_at_completion=None,
+        currency=project.base_currency,
+        source=(source or "").strip()[:80] or None,
+        notes=(notes or "").strip() or None,
+        created_by_id=user_id,
+    )
+    db.session.add(baseline)
+    db.session.flush()
+
+    items = (
+        db.session.query(ContractItem)
+        .join(Contract, Contract.id == ContractItem.contract_id)
+        .filter(Contract.project_id == project.id)
+        .order_by(Contract.id.asc(), ContractItem.sort_order.asc(), ContractItem.id.asc())
+        .all()
+    )
+    known_bac = [item.bac for item in items if item.bac is not None]
+    baseline.budget_at_completion = (
+        project.total_budget if project.total_budget is not None
+        else sum(known_bac, start=Decimal("0")) if known_bac
+        else None
+    )
+    for item in items:
+        baseline.items.append(
+            ProjectBaselineItem(
+                contract_item_id=item.id,
+                contract_id=item.contract_id,
+                wbs_code=item.wbs_code,
+                cbs_code=item.cbs_code,
+                item_title=item.title,
+                currency=item.currency or item.contract.currency or project.base_currency,
+                bac=item.bac,
+                baseline_start_date=item.baseline_start_date,
+                baseline_end_date=item.baseline_end_date,
+                # Do not fabricate a time-phased profile from a single data-date %
+                planned_progress_curve=None,
+                sort_order=item.sort_order or 0,
+            )
+        )
+    db.session.flush()
+    return baseline
+
+
+def approve_baseline(baseline_id: int, *, approver_id: int) -> ProjectBaseline:
+    """Atomically promote a draft; retain the previously approved version."""
+    baseline = db.session.execute(
+        select(ProjectBaseline).options(lazyload("*")).where(ProjectBaseline.id == baseline_id).with_for_update()
+    ).scalar_one_or_none()
+    if baseline is None:
+        raise LookupError("Baseline not found")
+    if baseline.status != "draft":
+        raise ValueError("Only a draft baseline can be approved")
+
+    project = db.session.execute(
+        select(Project).options(lazyload("*")).where(Project.id == baseline.project_id).with_for_update()
+    ).scalar_one()
+    if project.company_id != baseline.company_id:
+        raise ValueError("Baseline tenant does not match its project")
+    if not baseline.items:
+        raise ValueError("A baseline must contain at least one WBS item")
+
+    for item in baseline.items:
+        if item.baseline_start_date and item.baseline_end_date:
+            if item.baseline_end_date < item.baseline_start_date:
+                raise ValueError(f"Invalid baseline dates for item {item.item_title}")
+
+    active = (
+        db.session.query(ProjectBaseline)
+        .filter(
+            ProjectBaseline.project_id == project.id,
+            ProjectBaseline.status == "approved",
+            ProjectBaseline.id != baseline.id,
+        )
+        .with_for_update()
+        .all()
+    )
+    now = datetime.utcnow()
+    for previous in active:
+        previous.status = "superseded"
+        previous.updated_at = now
+
+    baseline.status = "approved"
+    baseline.approved_by_id = approver_id
+    baseline.approved_at = now
+    baseline.updated_at = now
+    db.session.flush()
+    return baseline
