@@ -329,19 +329,30 @@ def _history_by_item(progress_history: Optional[Sequence]) -> dict:
 
 
 def _historical_item_ev(entry: dict, point: date, grouped: dict) -> Optional[Decimal]:
+    """Return monotonic approved progress through the requested date.
+
+    Daily report dates can be back-dated and approved out of order. The model
+    deliberately prevents physical progress from decreasing, so historical EV
+    must use the highest approved progress recorded by the point, rather than
+    blindly taking the last report-date row (which could be an older, lower
+    report approved later and create an artificial S-curve drop).
+    """
     item_id = entry.get("id")
     if item_id not in grouped:
         return None
-    chosen = None
+
+    effective_percent = Decimal("0")
+    has_history = False
     for row in grouped[item_id]:
-        if row["report_date"] <= point:
-            chosen = row
-        else:
+        if row["report_date"] > point:
             break
-    if chosen is None:
+        has_history = True
+        reported_percent = _progress_percent(row["progress_percent"])
+        effective_percent = max(effective_percent, reported_percent)
+
+    if not has_history:
         return Decimal("0")
-    percent = _progress_percent(chosen["progress_percent"])
-    return _q(entry["bac"] * percent / Decimal("100"))
+    return _q(entry["bac"] * effective_percent / Decimal("100"))
 
 
 def approved_progress_history(project) -> list:
