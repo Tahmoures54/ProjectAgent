@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}دفتر هزینه واقعی | {{ item.title }}{% endblock %}
+{% block content %}
+<div class="max-w-6xl mx-auto p-4 md:p-8 space-y-6" dir="rtl">
+  <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div>
+      <p class="text-sm text-slate-500">پروژه {{ project.project_name }} · قرارداد {{ item.contract.contract_number }}</p>
+      <h1 class="text-2xl font-bold text-slate-900 mt-1">دفتر هزینه واقعی آیتم</h1>
+      <p class="text-slate-600 mt-1">{{ item.wbs_code or item.id }} — {{ item.title }}</p>
+    </div>
+    <a class="btn btn-secondary" href="{{ url_for('items.items', contract_id=item.contract_id) }}">بازگشت به فهرست آیتم‌ها</a>
+  </header>
+
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-xl border p-5">
+      <div class="text-sm text-slate-500">هزینه ثبت‌شده تا تاریخ مبنا</div>
+      <div class="text-2xl font-bold mt-2">
+        {% if cumulative_ac is not none %}{{ "{:,.2f}".format(cumulative_ac) }}{% else %}نامشخص{% endif %}
+      </div>
+      <div class="text-xs text-slate-500 mt-2">{{ report_date }} · {{ project.base_currency }}</div>
+    </div>
+    <div class="bg-white rounded-xl border p-5">
+      <div class="text-sm text-slate-500">تعداد اسناد</div>
+      <div class="text-2xl font-bold mt-2">{{ entries|length }}</div>
+      <div class="text-xs text-slate-500 mt-2">پیش‌نویس، ثبت‌شده و اسناد معکوس</div>
+    </div>
+    <div class="bg-white rounded-xl border p-5">
+      <div class="text-sm text-slate-500">مبنای ارز</div>
+      <div class="text-2xl font-bold mt-2">{{ project.base_currency }}</div>
+      <div class="text-xs text-slate-500 mt-2">تمام اسناد این آیتم باید با ارز پایه پروژه باشند</div>
+    </div>
+  </section>
+
+  <div class="rounded-lg border border-blue-200 bg-blue-50 text-blue-900 p-4 text-sm">
+    برای صحت گزارش‌های تاریخی، فقط اسناد این دفتر که تا تاریخ گزارش ثبت نهایی شده‌اند در AC و EVM محاسبه می‌شوند.
+    مقدار قدیمی و بدون تاریخ «هزینه واقعی» در مشخصات آیتم صرفاً برای سازگاری داده‌های قبلی نگهداری می‌شود و مبنای EVM نیست.
+  </div>
+
+  {% if ledger_error %}
+  <div class="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 p-4">
+    {{ ledger_error }} شاخص‌های هزینه تا رفع ناسازگاری ارز قابل محاسبه نیستند.
+  </div>
+  {% endif %}
+
+  {% if can_write %}
+  <section class="bg-white rounded-xl border shadow-sm p-5 md:p-6">
+    <h2 class="text-lg font-bold mb-4">ایجاد پیش‌نویس سند هزینه</h2>
+    <form method="POST" action="{{ url_for('items.actual_cost_create', item_id=item.id) }}" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="block">
+        <span class="block text-sm font-medium mb-1">تاریخ هزینه</span>
+        <input required type="date" name="cost_date" value="{{ today }}" class="form-input w-full">
+      </label>
+      <label class="block">
+        <span class="block text-sm font-medium mb-1">مبلغ ({{ project.base_currency }})</span>
+        <input required type="number" name="amount" min="0.01" step="0.01" class="form-input w-full" placeholder="0.00">
+      </label>
+      <label class="block">
+        <span class="block text-sm font-medium mb-1">شماره سند / مرجع</span>
+        <input type="text" name="source_reference" maxlength="120" class="form-input w-full" placeholder="شماره فاکتور، صورت‌وضعیت یا سند حسابداری">
+      </label>
+      <label class="block">
+        <span class="block text-sm font-medium mb-1">شرح هزینه</span>
+        <input type="text" name="description" maxlength="500" class="form-input w-full" placeholder="شرح کوتاه و قابل پیگیری">
+      </label>
+      <div class="md:col-span-2 flex items-center justify-between gap-3">
+        <p class="text-xs text-slate-500">سند ابتدا پیش‌نویس می‌شود و تا ثبت نهایی وارد AC و EVM نخواهد شد.</p>
+        <button type="submit" class="btn btn-primary">ذخیره پیش‌نویس</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
+    <div class="p-5 border-b">
+      <h2 class="text-lg font-bold">گردش اسناد هزینه</h2>
+      <p class="text-sm text-slate-500 mt-1">اسناد ثبت‌شده قابل ویرایش یا حذف نیستند؛ اصلاح فقط با سند معکوس تاریخ‌دار انجام می‌شود.</p>
+    </div>
+    {% if entries %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th class="p-3 text-right">شناسه</th>
+            <th class="p-3 text-right">تاریخ هزینه</th>
+            <th class="p-3 text-right">مبلغ</th>
+            <th class="p-3 text-right">مرجع</th>
+            <th class="p-3 text-right">شرح</th>
+            <th class="p-3 text-right">وضعیت</th>
+            <th class="p-3 text-right">ثبت نهایی</th>
+            {% if can_write %}<th class="p-3 text-right">عملیات</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody class="divide-y">
+          {% for entry in entries %}
+          <tr>
+            <td class="p-3 font-mono">#{{ entry.id }}{% if entry.reversal_of_id %}<span class="text-xs text-amber-700 block">معکوس #{{ entry.reversal_of_id }}</span>{% endif %}</td>
+            <td class="p-3 whitespace-nowrap">{{ entry.cost_date }}</td>
+            <td class="p-3 font-semibold whitespace-nowrap">{{ "{:,.2f}".format(entry.amount) }} {{ entry.currency }}</td>
+            <td class="p-3">{{ entry.source_reference or '—' }}</td>
+            <td class="p-3 min-w-48">{{ entry.description or '—' }}</td>
+            <td class="p-3">
+              {% if entry.status == 'posted' %}
+                <span class="text-green-700 font-semibold">ثبت‌شده</span>
+              {% else %}
+                <span class="text-amber-700 font-semibold">پیش‌نویس</span>
+              {% endif %}
+            </td>
+            <td class="p-3 whitespace-nowrap">{{ entry.posted_at.strftime('%Y-%m-%d %H:%M') if entry.posted_at else '—' }}</td>
+            {% if can_write %}
+            <td class="p-3 min-w-56">
+              {% if entry.status == 'draft' %}
+              <form method="POST" action="{{ url_for('items.actual_cost_post', item_id=item.id, entry_id=entry.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-success btn-sm">ثبت نهایی</button>
+              </form>
+              {% elif not entry.reversal_of_id and entry.id not in reversed_entry_ids %}
+              <form method="POST" action="{{ url_for('items.actual_cost_reverse', item_id=item.id, entry_id=entry.id) }}" class="space-y-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input required type="date" name="cost_date" value="{{ today }}" class="form-input w-full">
+                <input type="text" name="reason" maxlength="300" placeholder="علت اصلاح (اختیاری)" class="form-input w-full">
+                <button type="submit" class="btn btn-warning btn-sm" onclick="return confirm('سند معکوس با مبلغ کامل ثبت شود؟')">ثبت سند معکوس</button>
+              </form>
+              {% elif entry.reversal_of_id %}
+                <span class="text-slate-500">سند اصلاحی</span>
+              {% else %}
+                <span class="text-slate-500">قبلاً معکوس شده</span>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="p-10 text-center text-slate-500">هنوز سند هزینه‌ای برای این آیتم ثبت نشده است.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

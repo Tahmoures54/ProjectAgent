@@ -1,6 +1,6 @@
 from __future__ import annotations
 import csv
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO, StringIO
 from flask import (
@@ -20,6 +20,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from pms_app.extensions import db
 from pms_app.models.contract import Contract
 from pms_app.models.item import ContractItem
+from pms_app.models.actual_cost import ActualCostEntry
+from pms_app.services.actual_cost_ledger import (
+    actual_cost_as_of,
+    create_draft_cost_entry,
+    post_cost_entry,
+    reverse_cost_entry,
+)
 from pms_app.utils.security import permission_required
 from pms_app.utils.access import get_contract_or_403, get_item_or_403
 from pms_app.utils.excel_io import validate_xlsx_upload, validate_workbook_dimensions
@@ -61,6 +68,154 @@ def _to_date(v):
         return datetime.strptime(str(v).strip(), "%Y-%m-%d").date()
     except Exception:
         return None
+
+def _cost_item_or_404(item_id: int):
+    item = get_item_or_403(item_id)
+    project = item.contract.project
+    if (
+        item.company_id != project.company_id
+        or item.contract.company_id != project.company_id
+    ):
+        from flask import abort
+        abort(404)
+    return item
+
+
+@bp.route("/items/<int:item_id>/costs", methods=["GET"])
+@login_required
+@permission_required("items.read")
+def actual_costs(item_id: int):
+    item = _cost_item_or_404(item_id)
+    project = item.contract.project
+    entries = (
+        ActualCostEntry.query
+        .filter_by(
+            company_id=item.company_id,
+            project_id=project.id,
+            contract_item_id=item.id,
+        )
+        .order_by(ActualCostEntry.cost_date.desc(), ActualCostEntry.id.desc())
+        .all()
+    )
+    reversed_entry_ids = {
+        row.reversal_of_id for row in entries if row.reversal_of_id is not None
+    }
+    report_date = project.data_date or date.today()
+    try:
+        cumulative_ac = actual_cost_as_of(
+            company_id=project.company_id,
+            project_id=project.id,
+            contract_item_id=item.id,
+            as_of=report_date,
+            currency=project.base_currency,
+        )
+        ledger_error = None
+    except ValueError as exc:
+        cumulative_ac = None
+        ledger_error = str(exc)
+
+    return render_template(
+        "items/actual_costs.html",
+        item=item,
+        project=project,
+        entries=entries,
+        reversed_entry_ids=reversed_entry_ids,
+        cumulative_ac=cumulative_ac,
+        ledger_error=ledger_error,
+        report_date=report_date,
+        today=date.today().isoformat(),
+        can_write=current_user.has_permission("items.write"),
+    )
+
+
+@bp.route("/items/<int:item_id>/costs", methods=["POST"])
+@login_required
+@permission_required("items.write")
+def actual_cost_create(item_id: int):
+    item = _cost_item_or_404(item_id)
+    project = item.contract.project
+    try:
+        cost_date = date.fromisoformat((request.form.get("cost_date") or "").strip())
+        entry = create_draft_cost_entry(
+            company_id=item.company_id,
+            project_id=project.id,
+            contract_item_id=item.id,
+            cost_date=cost_date,
+            amount=request.form.get("amount"),
+            currency=project.base_currency,
+            created_by_id=current_user.id,
+            source_reference=request.form.get("source_reference"),
+            description=request.form.get("description"),
+        )
+        db.session.commit()
+        flash(f"پیش‌نویس سند هزینه شماره {entry.id} ایجاد شد.", "success")
+    except (ValueError, LookupError) as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Actual cost draft creation failed")
+        flash("ثبت پیش‌نویس هزینه با خطای پایگاه داده مواجه شد.", "danger")
+    return redirect(url_for("items.actual_costs", item_id=item.id))
+
+
+@bp.route("/items/<int:item_id>/costs/<int:entry_id>/post", methods=["POST"])
+@login_required
+@permission_required("items.write")
+def actual_cost_post(item_id: int, entry_id: int):
+    item = _cost_item_or_404(item_id)
+    entry = ActualCostEntry.query.filter_by(
+        id=entry_id,
+        company_id=item.company_id,
+        project_id=item.contract.project_id,
+        contract_item_id=item.id,
+    ).first_or_404()
+    try:
+        post_cost_entry(entry.id, company_id=item.company_id, posted_by_id=current_user.id)
+        db.session.commit()
+        flash(f"سند هزینه شماره {entry.id} ثبت نهایی شد.", "success")
+    except (ValueError, LookupError) as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Actual cost posting failed")
+        flash("ثبت نهایی سند هزینه با خطای پایگاه داده مواجه شد.", "danger")
+    return redirect(url_for("items.actual_costs", item_id=item.id))
+
+
+@bp.route("/items/<int:item_id>/costs/<int:entry_id>/reverse", methods=["POST"])
+@login_required
+@permission_required("items.write")
+def actual_cost_reverse(item_id: int, entry_id: int):
+    item = _cost_item_or_404(item_id)
+    entry = ActualCostEntry.query.filter_by(
+        id=entry_id,
+        company_id=item.company_id,
+        project_id=item.contract.project_id,
+        contract_item_id=item.id,
+    ).first_or_404()
+    try:
+        reversal_date = date.fromisoformat((request.form.get("cost_date") or "").strip())
+        reversal = reverse_cost_entry(
+            entry.id,
+            company_id=item.company_id,
+            cost_date=reversal_date,
+            created_by_id=current_user.id,
+            posted_by_id=current_user.id,
+            reason=request.form.get("reason"),
+        )
+        db.session.commit()
+        flash(f"سند معکوس شماره {reversal.id} ثبت شد.", "success")
+    except (ValueError, LookupError) as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Actual cost reversal failed")
+        flash("ثبت سند معکوس با خطای پایگاه داده مواجه شد.", "danger")
+    return redirect(url_for("items.actual_costs", item_id=item.id))
+
 
 @bp.route("/contracts/<int:contract_id>/items")
 @login_required
