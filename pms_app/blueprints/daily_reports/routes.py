@@ -26,7 +26,7 @@ from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.excel_io import workbook_to_bytes, xlsx_response
 from pms_app.services.daily_report_workflow import (
     apply_approved_progress_locked,
-    apply_review_decision,
+    review_daily_report_locked,
 )
 from pms_app.utils.notify import notify_daily_report_decision, notify_daily_report_submitted
 from pms_app.utils.access import (
@@ -723,12 +723,13 @@ def review(report_id: int):
     apply_progress = form.apply_progress.data == "yes"
 
     try:
-        apply_review_decision(
-            report,
+        report = review_daily_report_locked(
+            report_id,
             user_id=current_user.id,
             action=action,
             comment=comment,
             apply_progress=apply_progress,
+            allow=lambda locked: can_manage_project_reports(locked.project),
         )
         db.session.commit()
         if action == "approve":
@@ -742,6 +743,12 @@ def review(report_id: int):
         elif action == "request_revision":
             flash("درخواست اصلاح برای ارسال‌کننده ثبت شد.", "warning")
         notify_daily_report_decision(report, decision=action)
+    except LookupError:
+        db.session.rollback()
+        abort(404)
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
     except ValueError as e:
         db.session.rollback()
         flash(str(e), "danger")
