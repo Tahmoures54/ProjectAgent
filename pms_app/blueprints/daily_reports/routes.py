@@ -24,6 +24,10 @@ from pms_app.models.item import ContractItem
 from pms_app.models.project import Project
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.excel_io import workbook_to_bytes, xlsx_response
+from pms_app.services.daily_report_workflow import (
+    apply_approved_progress_locked,
+    apply_review_decision,
+)
 from pms_app.utils.notify import notify_daily_report_decision, notify_daily_report_submitted
 from pms_app.utils.access import (
     current_company_id as _company_id,
@@ -719,19 +723,24 @@ def review(report_id: int):
     apply_progress = form.apply_progress.data == "yes"
 
     try:
+        apply_review_decision(
+            report,
+            user_id=current_user.id,
+            action=action,
+            comment=comment,
+            apply_progress=apply_progress,
+        )
+        db.session.commit()
         if action == "approve":
-            report.approve(current_user.id, comment=comment or None, apply_progress=apply_progress)
-            flash("گزارش با موفقیت تأیید شد" + (" و پیشرفت آیتم‌ها اعمال گردید." if apply_progress else "."), "success")
+            flash(
+                "گزارش با موفقیت تأیید شد"
+                + (" و پیشرفت آیتم‌ها اعمال گردید." if apply_progress else "."),
+                "success",
+            )
         elif action == "reject":
-            report.reject(current_user.id, comment)
             flash("گزارش رد شد.", "info")
         elif action == "request_revision":
-            report.request_revision(current_user.id, comment)
             flash("درخواست اصلاح برای ارسال‌کننده ثبت شد.", "warning")
-        else:
-            flash("عملیات نامعتبر.", "danger")
-            return redirect(url_for("daily_reports.detail", report_id=report_id))
-        db.session.commit()
         notify_daily_report_decision(report, decision=action)
     except ValueError as e:
         db.session.rollback()
@@ -755,20 +764,18 @@ def apply_progress(report_id: int):
         flash("درخواست اعمال پیشرفت نامعتبر است.", "danger")
         return redirect(url_for("daily_reports.detail", report_id=report_id))
     try:
-        # PostgreSQL row-level lock makes the idempotency check safe against
-        # concurrent apply-progress requests. SQLite ignores FOR UPDATE.
-        locked_report = (
-            DailyReport.query.filter(DailyReport.id == report_id)
-            .with_for_update()
-            .first()
+        apply_approved_progress_locked(
+            report_id,
+            allow=lambda locked: can_manage_project_reports(locked.project),
         )
-        if locked_report is None:
-            abort(404)
-        if not can_manage_project_reports(locked_report.project):
-            abort(403)
-        locked_report.apply_approved_progress()
         db.session.commit()
         flash("پیشرفت گزارش با موفقیت روی آیتم‌ها اعمال شد.", "success")
+    except LookupError:
+        db.session.rollback()
+        abort(404)
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
     except ValueError as e:
         db.session.rollback()
         flash(str(e), "warning")

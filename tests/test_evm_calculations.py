@@ -47,6 +47,59 @@ def test_s_curve_does_not_invent_historical_actual_ev_or_cost():
     assert all(curve.ev[i] is None and curve.ac[i] is None for i in before)
     assert curve.ev[data_date_index] == 50.0
     assert curve.ac[data_date_index] == 60.0
+    assert curve.ev_history is False
+    assert curve.ac_history is False
+
+
+def test_s_curve_plots_approved_progress_without_inventing_past_cost():
+    item = SimpleNamespace(
+        id=7,
+        bac=Decimal("100"),
+        adjusted_amount=Decimal("100"),
+        original_amount=Decimal("100"),
+        actual_progress_percentage=Decimal("80"),
+        actual_cost=Decimal("90"),
+        baseline_start_date=date(2024, 1, 1),
+        baseline_end_date=date(2024, 4, 30),
+        actual_start_date=date(2024, 1, 10),
+    )
+    project = SimpleNamespace(
+        contracts=[SimpleNamespace(items=[item])],
+        start_date=date(2024, 1, 1),
+        finish_date=date(2024, 4, 30),
+        baseline_start_date=date(2024, 1, 1),
+        baseline_finish_date=date(2024, 4, 30),
+        data_date=date(2024, 3, 15),
+    )
+    history = [
+        {
+            "contract_item_id": 7,
+            "report_date": date(2024, 2, 10),
+            "progress_percent": Decimal("40"),
+        }
+    ]
+
+    curve = generate_s_curve(
+        project,
+        as_of=date(2024, 3, 15),
+        jalali_labels=False,
+        progress_history=history,
+    )
+    january = curve.dates.index("2024-01-31")
+    february = curve.dates.index("2024-02-29")
+    data_date_index = curve.dates.index("2024-03-15")
+
+    assert curve.baseline_valid is True
+    assert curve.ev_history is True
+    assert curve.ev_history_partial is False
+    assert curve.ac_history is False
+    assert curve.ev[january] == 0.0
+    assert curve.ac[january] is None
+    assert curve.ev[february] == 40.0
+    assert curve.ac[february] is None
+    assert curve.pv[february] is not None
+    assert curve.ev[data_date_index] == 80.0
+    assert curve.ac[data_date_index] == 90.0
 
 
 def test_cpi_and_eac_remain_undefined_when_no_actual_cost_exists():

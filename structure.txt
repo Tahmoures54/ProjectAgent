@@ -8,10 +8,8 @@ Project Agent:
 |   docker-compose.yml
 |   Dockerfile
 |   eagle.jpg
-|   fix_tests.py
 |   LICENSE
 |   Makefile
-|   optimize_images.py
 |   pytest.ini
 |   README.md
 |   requirements.txt
@@ -20,6 +18,7 @@ Project Agent:
 +---deploy
 |   \---nginx
 |       |   nginx.conf
+|       |   nginx.tls.conf
 |       |   
 |       \---ssl
 |               .gitkeep

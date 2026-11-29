@@ -80,38 +80,40 @@ http://127.0.0.1:5000
 
 ## Production
 
-```bash
-# .env
-PMS_ENV=production
-SECRET_KEY=<random-48+chars>
-DATABASE_URL=postgresql+psycopg2://...
-PMS_AUTO_CREATE_DB=0   # ترجیحاً Alembic
+مسیر پشتیبانی‌شده برای داده واقعی Docker و PostgreSQL است، نه Vercel.
 
+```bash
+cp .env.example .env
+# SECRET_KEY را عوض کنید. POSTGRES_PASSWORD را هم عوض کنید.
 docker compose up -d --build
-curl https://your-domain/health
+curl http://127.0.0.1:5000/health
+```
+
+Compose سرویس `db` را بالا می‌آورد، یک‌بار `flask db upgrade` را اجرا می‌کند و بعد Gunicorn را بالا می‌آورد. `DATABASE_URL` داخل Compose همیشه به همان Postgres است و آدرس Neon داخل `.env` را برای این حالت نادیده می‌گیرد.
+
+ورود روی HTTP ساده فقط وقتی کار می‌کند که `SESSION_COOKIE_SECURE=0` باشد. پشت TLS آن را `1` کنید. نمونه Nginx با گواهی در [`deploy/nginx/nginx.tls.conf`](deploy/nginx/nginx.tls.conf) است:
+
+```bash
+# بعد از گذاشتن fullchain.pem و privkey.pem در deploy/nginx/ssl
+# volume nginx را به nginx.tls.conf تغییر دهید، سپس:
+docker compose --profile edge up -d --build
 ```
 
 - هرگز `.env` واقعی را commit نکنید
-- SSL + `SECRET_KEY` قوی الزامی است
+- `PMS_AUTO_CREATE_DB` در پروداکشن باید `0` بماند
+- مهاجرت را از چند ورکر همزمان اجرا نکنید
+
+پرداخت شرکت‌های داخل ایران صورتحساب دستی است. `STRIPE_ENABLED` پیش‌فرض `false` است.
 
 ---
 
 ## Vercel
 
-فایل `.env` در گیت نیست. اگر فقط ریپو را به Vercel وصل کنید، بدون متغیرهای محیطی فانکشن کرش می‌کند (`FUNCTION_INVOCATION_FAILED`).
+Vercel فقط دمو است. نوار زرد بالای صفحه همین را می‌گوید. داده شرکت را آنجا نگذارید؛ فایل‌سیستم تابع نوشتنی نیست و مهاجرت نباید در cold start اجرا شود.
 
-در **Project Settings → Environment Variables** (Production و Preview) کلیدهای فایل `env.example` در ریشهٔ ریپو را وارد کنید. حداقل این‌ها الزامی‌اند:
+اگر دمو را وصل می‌کنید، فایل `.env` در گیت نیست. بدون متغیرهای محیطی تابع با `FUNCTION_INVOCATION_FAILED` می‌میرد. کلیدها را از [`.env.example`](./.env.example) در Environment Variables بگذارید. حداقل: `PMS_ENV=production`، `SECRET_KEY`، `DATABASE_URL` یا `POSTGRES_URL`، `OWNER_EMAIL`.
 
-| متغیر | مقدار |
-|--------|--------|
-| `PMS_ENV` | `production` |
-| `SECRET_KEY` | رشته تصادفی بلند |
-| `DATABASE_URL` | PostgreSQL (Neon). اگر اتصال Vercel/Neon `POSTGRES_URL` ساخت، همان را هم می‌خوانیم |
-| `OWNER_EMAIL` | ایمیل مالک پلتفرم |
-
-نمونهٔ کامل (بدون رمز واقعی): [`env.example`](./env.example)
-
-نکته: SQLite روی Vercel کار نمی‌کند (فایل‌سیستم فقط‌خواندنی است). از Postgres استفاده کنید. اگر URL با `postgres://` شروع شود، برنامه آن را به `postgresql+psycopg2://` تبدیل می‌کند.
+SQLite روی Vercel کار نمی‌کند. اگر URL با `postgres://` شروع شود، برنامه آن را به `postgresql+psycopg2://` تبدیل می‌کند.
 
 ---
 

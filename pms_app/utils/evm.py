@@ -238,6 +238,9 @@ class SCurveData:
     ac: List[Optional[float]] = field(default_factory=list)
     dates: List[str] = field(default_factory=list)
     baseline_valid: bool = False
+    ev_history: bool = False
+    ev_history_partial: bool = False
+    ac_history: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -247,6 +250,9 @@ class SCurveData:
             "ac": self.ac,
             "dates": self.dates,
             "baseline_valid": self.baseline_valid,
+            "ev_history": self.ev_history,
+            "ev_history_partial": self.ev_history_partial,
+            "ac_history": self.ac_history,
         }
 
 
@@ -291,14 +297,99 @@ def _jalali_label(d: date) -> str:
         return d.strftime("%Y-%m")
 
 
+def _progress_percent(value: Number) -> Decimal:
+    return max(Decimal("0"), min(_d(value), Decimal("100")))
+
+
+def _history_by_item(progress_history: Optional[Sequence]) -> dict:
+    grouped: dict = {}
+    for row in progress_history or []:
+        if not isinstance(row, dict):
+            continue
+        item_id = row.get("contract_item_id")
+        report_date = row.get("report_date")
+        if item_id is None or report_date is None or row.get("progress_percent") is None:
+            continue
+        try:
+            item_key = int(item_id)
+        except (TypeError, ValueError):
+            continue
+        grouped.setdefault(item_key, []).append(row)
+    for rows in grouped.values():
+        rows.sort(key=lambda row: (row["report_date"], row.get("applied_at") or row["report_date"]))
+    return grouped
+
+
+def _historical_item_ev(entry: dict, point: date, grouped: dict) -> Optional[Decimal]:
+    item_id = entry.get("id")
+    if item_id not in grouped:
+        return None
+    chosen = None
+    for row in grouped[item_id]:
+        if row["report_date"] <= point:
+            chosen = row
+        else:
+            break
+    if chosen is None:
+        return Decimal("0")
+    percent = _progress_percent(chosen["progress_percent"])
+    return _q(entry["bac"] * percent / Decimal("100"))
+
+
+def approved_progress_history(project) -> list:
+    """Dated EV points from approved-and-applied daily reports.
+
+    Returns an empty list for unsaved objects and outside an app context.
+    Actual cost is intentionally absent: the model has no dated AC ledger.
+    """
+    project_id = getattr(project, "id", None)
+    if isinstance(project_id, bool) or not isinstance(project_id, int):
+        return []
+    try:
+        from flask import has_app_context
+        from sqlalchemy.exc import SQLAlchemyError
+
+        if not has_app_context():
+            return []
+        from pms_app.extensions import db
+        from pms_app.models.daily_report import DailyReport, DailyReportProgress
+
+        rows = (
+            db.session.query(DailyReportProgress, DailyReport.report_date)
+            .join(DailyReport, DailyReport.id == DailyReportProgress.report_id)
+            .filter(DailyReport.project_id == project_id)
+            .filter(DailyReport.status == "approved")
+            .filter(DailyReport.progress_applied.is_(True))
+            .all()
+        )
+    except (RuntimeError, ImportError, SQLAlchemyError):
+        return []
+
+    history = []
+    for progress, report_date in rows:
+        if report_date is None or progress.progress_percent is None:
+            continue
+        history.append(
+            {
+                "contract_item_id": progress.contract_item_id,
+                "report_date": report_date,
+                "progress_percent": progress.progress_percent,
+                "applied_at": progress.created_at,
+            }
+        )
+    return history
+
+
 def generate_s_curve(
     project,
     *,
     months: int = 12,
     as_of: Optional[date] = None,
     jalali_labels: bool = True,
+    progress_history: Optional[Sequence] = None,
 ) -> SCurveData:
     as_of = as_of or getattr(project, "data_date", None) or date.today()
+    grouped_history = _history_by_item(progress_history)
 
     items = []
     for contract in getattr(project, "contracts", []):
@@ -366,12 +457,13 @@ def generate_s_curve(
     points = sorted(set(points + [as_of]))
 
     item_data = []
+    tracked_items = 0
     for item in items:
         bac_val = getattr(item, "bac", None)
         bac = _d(bac_val if bac_val is not None else (
             item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
         ))
-        progress = max(Decimal("0"), min(_d(item.actual_progress_percentage), Decimal("100")))
+        progress = _progress_percent(item.actual_progress_percentage)
         ac = _d(item.actual_cost)
         ev_final = _q(bac * progress / Decimal("100"))
 
@@ -384,7 +476,16 @@ def generate_s_curve(
         else:
             b_start = b_end = None
 
+        item_id = getattr(item, "id", None)
+        try:
+            item_id = int(item_id) if item_id is not None else None
+        except (TypeError, ValueError):
+            item_id = None
+        if item_id in grouped_history:
+            tracked_items += 1
+
         item_data.append({
+            "id": item_id,
             "bac": bac,
             "ev_final": ev_final,
             "ac_final": ac,
@@ -399,6 +500,8 @@ def generate_s_curve(
     date_strs = []
     current_ev = sum((entry["ev_final"] for entry in item_data), Decimal("0"))
     current_ac = sum((entry["ac_final"] for entry in item_data), Decimal("0"))
+    ev_history = False
+    ev_history_partial = bool(grouped_history) and tracked_items < len(item_data)
 
     for point in points:
         cum_pv = Decimal("0")
@@ -409,8 +512,23 @@ def generate_s_curve(
         labels.append(_jalali_label(point) if jalali_labels else point.strftime("%Y-%m"))
         date_strs.append(point.isoformat())
         pv_series.append(float(_q(cum_pv)) if baseline_valid else None)
-        if point < as_of:
-            # No dated actual history exists in the source data.
+        if point < as_of and grouped_history:
+            historical = Decimal("0")
+            saw_tracked = False
+            for entry in item_data:
+                part = _historical_item_ev(entry, point, grouped_history)
+                if part is None:
+                    continue
+                saw_tracked = True
+                historical += part
+            if saw_tracked:
+                ev_series.append(float(_q(historical)))
+                ev_history = True
+            else:
+                ev_series.append(None)
+            # Dated actual cost is not stored. Never stretch today's AC backwards.
+            ac_series.append(None)
+        elif point < as_of:
             ev_series.append(None)
             ac_series.append(None)
         else:
@@ -424,7 +542,13 @@ def generate_s_curve(
         ac=ac_series,
         dates=date_strs,
         baseline_valid=baseline_valid,
+        ev_history=ev_history,
+        ev_history_partial=ev_history_partial,
+        ac_history=False,
     )
 
+
 def project_s_curve(project, **kwargs) -> dict:
+    kwargs.setdefault("progress_history", approved_progress_history(project))
     return generate_s_curve(project, **kwargs).as_dict()
+

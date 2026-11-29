@@ -17,9 +17,14 @@ class ProductionConfig(BaseConfig):
     elif is_vercel():
         SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
 
-    # Harden cookies
-    SESSION_COOKIE_SECURE = True
-    REMEMBER_COOKIE_SECURE = True
+    # Harden cookies. Plain HTTP (local Compose without TLS) must opt out.
+    _cookie_secure = os.getenv("SESSION_COOKIE_SECURE")
+    if _cookie_secure is None or not _cookie_secure.strip():
+        _secure_cookies = True
+    else:
+        _secure_cookies = _cookie_secure.strip().lower() in {"1", "true", "yes", "on"}
+    SESSION_COOKIE_SECURE = _secure_cookies
+    REMEMBER_COOKIE_SECURE = _secure_cookies
     SESSION_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

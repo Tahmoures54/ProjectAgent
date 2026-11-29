@@ -1,13 +1,79 @@
-version: "3.8"
+# Production-shaped stack: Postgres, one-shot Alembic, then Gunicorn.
+# Copy .env.example to .env and set SECRET_KEY before the first start.
+# DATABASE_URL inside this file always points at the db service, even if
+# .env contains a Neon/Vercel URL.
+#
+# TLS is not terminated here by default (login cookies would then be Secure
+# and break on plain HTTP). For a reverse proxy:
+#   docker compose --profile edge up -d --build
+# Put fullchain.pem and privkey.pem in deploy/nginx/ssl and switch the nginx
+# volume to deploy/nginx/nginx.tls.conf, then set SESSION_COOKIE_SECURE=1.
+
 services:
-  web:
-    build: .
-    container_name: project_agent_web
+  db:
+    image: postgres:16-alpine
+    container_name: project_agent_db
     restart: unless-stopped
-    ports:
-      - "5000:5000"
+    environment:
+      POSTGRES_USER: pms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pms}
+      POSTGRES_DB: pms
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pms -d pms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: .
+    image: project_agent:local
+    container_name: project_agent_migrate
     env_file:
       - .env
+    environment:
+      PMS_ENV: production
+      PMS_AUTO_CREATE_DB: "0"
+      AUTO_DB_UPGRADE: "0"
+      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:-pms}@db:5432/pms
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["flask", "--app", "app", "db", "upgrade"]
+    restart: "no"
+
+  web:
+    image: project_agent:local
+    container_name: project_agent_web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PMS_ENV: production
+      PMS_AUTO_CREATE_DB: "0"
+      AUTO_DB_UPGRADE: "0"
+      DATABASE_URL: postgresql+psycopg2://pms:${POSTGRES_PASSWORD:-pms}@db:5432/pms
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "5000:5000"
     volumes:
-      - ./instance:/app/instance
       - ./logs:/app/logs
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: project_agent_nginx
+    profiles: ["edge"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  pgdata:

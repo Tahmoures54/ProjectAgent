@@ -71,8 +71,13 @@ def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
     _ensure_debug_routes(app)
     _ensure_root_route(app)
     _warn_insecure_secret(app, cfg=cfg)
+    app.config["DEMO_DEPLOYMENT"] = os.getenv("VERCEL") == "1" or _as_demo_flag()
 
     return app
+
+
+def _as_demo_flag() -> bool:
+    return (os.getenv("PMS_DEMO") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _apply_runtime_database_config(app: Flask) -> None:

@@ -136,7 +136,7 @@
             <div class="px-6 py-5 border-b border-gray-50 dark:border-gray-700 flex items-center justify-between">
                 <div>
                     <h3 class="text-lg font-black text-gray-800 dark:text-white">نمودار S-Curve</h3>
-                    <p class="text-xs text-gray-500 mt-0.5">PV بر اساس برنامه مبنا؛ EV و AC فقط از تاریخ داده واقعی موجود نمایش داده می‌شوند.</p>
+                    <p class="text-xs text-gray-500 mt-0.5">PV فقط با baseline معتبر است. EV گذشته از گزارش روزانه تأییدشده می‌آید. AC تاریخچه ندارد و فقط در تاریخ داده دیده می‌شود.</p>
                 </div>
                 <div class="flex items-center gap-4 text-xs font-bold">
                     <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500"></span> PV</span>
@@ -148,6 +148,17 @@
                 <div class="relative w-full" style="height: 360px;">
                     <canvas id="sCurveChart"></canvas>
                 </div>
+                {% if scurve.baseline_valid is defined and not scurve.baseline_valid %}
+                <p class="text-center text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mt-4">ارزش برنامه‌ای (PV) قابل محاسبه نیست. تاریخ baseline پروژه، یا baseline شروع و پایان همه آیتم‌ها را کامل کنید. بدون baseline عدد PV ساخته نمی‌شود.</p>
+                {% endif %}
+                {% if not scurve.ev_history %}
+                <p class="text-center text-sm text-gray-500 mt-3">برای تاریخ‌های قبل از داده، EV تأییدشده‌ای ثبت نشده است. منحنی ارزش کسب‌شده فقط از گزارش‌های روزانه تأیید و اعمال‌شده پر می‌شود.</p>
+                {% elif scurve.ev_history_partial %}
+                <p class="text-center text-sm text-amber-700 mt-3">برخی آیتم‌ها سابقه تأیید گزارش روزانه ندارند. EV گذشته فقط آیتم‌های دارای گزارش اعمال‌شده را جمع می‌کند.</p>
+                {% endif %}
+                {% if scurve.labels and not scurve.ac_history %}
+                <p class="text-center text-sm text-gray-500 mt-2">هزینه واقعی (AC) دفتر تاریخ‌دار ندارد و به عقب کشیده نمی‌شود؛ فقط در تاریخ داده نمایش داده می‌شود.</p>
+                {% endif %}
                 {% if not scurve.labels %}
                 <p class="text-center text-sm text-gray-400 mt-4">داده کافی برای S-Curve نیست. آیتم‌ها را با بودجه و تاریخ baseline پر کنید.</p>
                 {% endif %}

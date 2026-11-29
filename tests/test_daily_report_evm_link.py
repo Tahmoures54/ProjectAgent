@@ -406,3 +406,71 @@ def test_daily_report_progress_history_records_location_and_structure_tag(db_ses
     assert history.structure_tag == "PR-101"
     assert float(history.progress_percent) == 45.0
     assert float(history.quantity_done) == 12.0
+
+
+def test_approved_progress_is_visible_on_the_s_curve(db_session):
+    from pms_app.utils.evm import project_s_curve
+
+    company = Company(name="EVM Curve")
+    db_session.add(company)
+    db_session.flush()
+    project = Project(
+        company_id=company.id,
+        project_code="EVM-CURVE",
+        project_name="Curve",
+        industry="construction",
+        base_currency="IRR",
+        status="active",
+        start_date=date(2024, 1, 1),
+        finish_date=date(2024, 4, 30),
+        baseline_start_date=date(2024, 1, 1),
+        baseline_finish_date=date(2024, 4, 30),
+    )
+    db_session.add(project)
+    db_session.flush()
+    contract = Contract(
+        project_id=project.id,
+        company_id=company.id,
+        contract_number="C-CURVE",
+        contract_title="Curve",
+        contract_type="EPC",
+        pricing_model="lumpsum",
+        currency="IRR",
+    )
+    item = ContractItem(
+        contract=contract,
+        company_id=company.id,
+        title="Work",
+        description="Work",
+        original_amount=1000,
+        adjusted_amount=1000,
+        actual_progress_percentage=10,
+        actual_cost=100,
+        baseline_start_date=date(2024, 1, 1),
+        baseline_end_date=date(2024, 4, 30),
+    )
+    db_session.add_all([contract, item])
+    db_session.flush()
+    report = DailyReport(
+        company_id=company.id,
+        project_id=project.id,
+        submitted_by_id=1,
+        report_date=date(2024, 2, 10),
+        status="submitted",
+        progress_updates=[{"contract_item_id": item.id, "progress_percent": 60, "structure_tag": "ST-01"}],
+    )
+    db_session.add(report)
+    db_session.flush()
+    report.approve(2, comment="ok", apply_progress=True)
+    db_session.commit()
+
+    curve = project_s_curve(project, as_of=date(2024, 3, 15), jalali_labels=False)
+    february = curve["dates"].index("2024-02-29")
+
+    assert curve["baseline_valid"] is True
+    assert curve["ev_history"] is True
+    assert curve["ac_history"] is False
+    assert curve["ev"][february] == 600.0
+    assert curve["ac"][february] is None
+    assert curve["pv"][february] is not None
+    assert curve["ev"][curve["dates"].index("2024-01-31")] == 0.0
