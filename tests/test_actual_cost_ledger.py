@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -40,26 +40,32 @@ def _cost_fixture(db_session):
 
 def test_actual_cost_ledger_only_counts_posted_entries_and_respects_as_of(db_session):
     company, project, item = _cost_fixture(db_session)
+    today = date.today()
     draft = create_draft_cost_entry(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        cost_date=date(2026, 1, 5), amount="125.50", currency="IRR",
+        cost_date=today - timedelta(days=5), amount="125.50", currency="IRR",
     )
     db_session.commit()
 
     assert actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date(2026, 1, 31), currency="IRR",
+        as_of=today, currency="IRR",
     ) is None
 
     post_cost_entry(draft.id, company_id=company.id)
     db_session.commit()
     assert actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date(2026, 1, 4), currency="IRR",
+        as_of=today - timedelta(days=6), currency="IRR",
+    ) is None
+    # Posted today: excluded from earlier historical cut-offs.
+    assert actual_cost_as_of(
+        company_id=company.id, project_id=project.id, contract_item_id=item.id,
+        as_of=today - timedelta(days=1), currency="IRR",
     ) is None
     assert actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date(2026, 1, 31), currency="IRR",
+        as_of=today, currency="IRR",
     ) == Decimal("125.50")
 
 
@@ -67,29 +73,29 @@ def test_actual_cost_reversal_is_a_new_dated_negative_document(db_session):
     company, project, item = _cost_fixture(db_session)
     entry = create_draft_cost_entry(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        cost_date=date(2026, 2, 1), amount="300", currency="IRR",
+        cost_date=date.today() - timedelta(days=1), amount="300", currency="IRR",
     )
     post_cost_entry(entry.id, company_id=company.id)
     db_session.commit()
 
     with pytest.raises(ValueError, match="قبل از سند اصلی"):
         reverse_cost_entry(
-            entry.id, company_id=company.id, cost_date=date(2026, 1, 31),
+            entry.id, company_id=company.id, cost_date=date.today() - timedelta(days=2),
         )
 
     reversal = reverse_cost_entry(
-        entry.id, company_id=company.id, cost_date=date(2026, 2, 10),
+        entry.id, company_id=company.id, cost_date=date.today(),
         reason="اصلاح سند", 
     )
     db_session.commit()
 
     before_reversal = actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date(2026, 2, 9), currency="IRR",
+        as_of=date.today() - timedelta(days=1), currency="IRR",
     )
     after_reversal = actual_cost_as_of(
         company_id=company.id, project_id=project.id, contract_item_id=item.id,
-        as_of=date(2026, 2, 10), currency="IRR",
+        as_of=date.today(), currency="IRR",
     )
     assert before_reversal == Decimal("300.00")
     assert after_reversal == Decimal("0.00")
@@ -145,7 +151,7 @@ def test_actual_cost_as_of_rejects_mixed_currency_totals(db_session):
     for currency in ("IRR", "USD"):
         entry = create_draft_cost_entry(
             company_id=company.id, project_id=project.id, contract_item_id=item.id,
-            cost_date=date(2026, 5, 1), amount="10", currency=currency,
+            cost_date=date.today(), amount="10", currency=currency,
         )
         post_cost_entry(entry.id, company_id=company.id)
     db_session.commit()
@@ -153,5 +159,5 @@ def test_actual_cost_as_of_rejects_mixed_currency_totals(db_session):
     with pytest.raises(ValueError, match="ارزهای متفاوت"):
         actual_cost_as_of(
             company_id=company.id, project_id=project.id, contract_item_id=item.id,
-            as_of=date(2026, 5, 31), currency="IRR",
+            as_of=date.today(), currency="IRR",
         )
