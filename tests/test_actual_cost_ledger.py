@@ -72,6 +72,11 @@ def test_actual_cost_reversal_is_a_new_dated_negative_document(db_session):
     post_cost_entry(entry.id, company_id=company.id)
     db_session.commit()
 
+    with pytest.raises(ValueError, match="قبل از سند اصلی"):
+        reverse_cost_entry(
+            entry.id, company_id=company.id, cost_date=date(2026, 1, 31),
+        )
+
     reversal = reverse_cost_entry(
         entry.id, company_id=company.id, cost_date=date(2026, 2, 10),
         reason="اصلاح سند", 
