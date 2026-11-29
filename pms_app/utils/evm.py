@@ -48,6 +48,9 @@ def _ledger_actual_cost(item, project, as_of: Optional[date]) -> Optional[Decima
     project_id = getattr(project, "id", None)
     # Pure calculation callers may pass detached, non-persisted objects.
     if not item_id or not getattr(item, "company_id", None):
+        project_data_date = getattr(project, "data_date", None)
+        if as_of is not None and project_data_date is not None and as_of < project_data_date:
+            return None
         return getattr(item, "actual_cost", None)
     currency = (getattr(project, "base_currency", None) or "").strip().upper()
     if not company_id or not project_id or not currency:
