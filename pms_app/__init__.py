@@ -36,6 +36,10 @@ def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
     else:
         app.config.from_object("pms_app.config.development.DevelopmentConfig")
 
+    # Reject weak or missing production secrets before initializing extensions,
+    # touching the database, or registering request handlers.
+    _warn_insecure_secret(app, cfg=cfg)
+
     _apply_runtime_database_config(app)
 
     from . import extensions as ext
@@ -70,7 +74,6 @@ def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
     _register_context_processors(app)
     _ensure_debug_routes(app)
     _ensure_root_route(app)
-    _warn_insecure_secret(app, cfg=cfg)
     app.config["DEMO_DEPLOYMENT"] = os.getenv("VERCEL") == "1" or _as_demo_flag()
 
     return app
@@ -178,11 +181,20 @@ def _is_debug(app: Flask) -> bool:
 
 
 def _warn_insecure_secret(app: Flask, *, cfg: str) -> None:
+    """Fail closed when production is configured with a missing or weak signing key."""
+    if cfg != "production":
+        return
+
     key = (app.config.get("SECRET_KEY") or "").strip()
-    weak = {"", "dev-secret-change-me", "change-me-to-a-strong-secret", "replace-with-a-secure-secret-key"}
-    if cfg == "production" and key in weak:
-        app.logger.error(
-            "INSECURE SECRET_KEY in production! Set a strong random SECRET_KEY in environment."
+    weak = {
+        "",
+        "dev-secret-change-me",
+        "change-me-to-a-strong-secret",
+        "replace-with-a-secure-secret-key",
+    }
+    if key.lower() in weak or len(key) < 32:
+        raise RuntimeError(
+            "Unsafe SECRET_KEY for production. Set a unique random value of at least 32 characters."
         )
 
 
