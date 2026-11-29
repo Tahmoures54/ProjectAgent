@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import func, select
@@ -60,7 +61,7 @@ def create_draft_baseline(
     known_bac = [item.bac for item in items if item.bac is not None]
     baseline.budget_at_completion = (
         project.total_budget if project.total_budget is not None
-        else sum(known_bac, start=__import__("decimal").Decimal("0")) if known_bac
+        else sum(known_bac, start=Decimal("0")) if known_bac
         else None
     )
     for item in items:
