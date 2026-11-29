@@ -15,6 +15,7 @@ from pms_app.services.project_baseline_resolver import (
     has_project_baseline_history,
     resolve_project_baseline,
 )
+from pms_app.services.actual_cost_ledger import actual_cost_as_of
 
 Number = Union[int, float, Decimal, None]
 
@@ -36,6 +37,30 @@ def _safe_div(numerator: Decimal, denominator: Decimal) -> Optional[Decimal]:
     if denominator == 0:
         return None
     return numerator / denominator
+
+
+def _ledger_actual_cost(item, project, as_of: Optional[date]) -> Optional[Decimal]:
+    """Resolve cumulative posted AC in project currency without legacy date leakage."""
+    if item is None:
+        return None
+    item_id = getattr(item, "id", None)
+    company_id = getattr(project, "company_id", None)
+    project_id = getattr(project, "id", None)
+    # Pure calculation callers may pass detached, non-persisted objects.
+    if not item_id or not getattr(item, "company_id", None):
+        return getattr(item, "actual_cost", None)
+    currency = (getattr(project, "base_currency", None) or "").strip().upper()
+    if not company_id or not project_id or not currency:
+        return None
+    report_date = as_of or getattr(project, "data_date", None) or date.today()
+    try:
+        return actual_cost_as_of(
+            company_id=company_id, project_id=project_id,
+            contract_item_id=item_id, as_of=report_date, currency=currency,
+        )
+    except (ValueError, TypeError):
+        # Mixed currencies or invalid ledger data must not produce cost indices.
+        return None
 
 
 @dataclass
@@ -246,7 +271,7 @@ def _snapshot_item_result(snapshot, live, scale: Decimal, as_of: Optional[date])
     return calculate_item_evm(
         bac=_d(snapshot.bac) * scale,
         progress_percent=getattr(live, "actual_progress_percentage", 0) if live is not None else 0,
-        actual_cost=getattr(live, "actual_cost", None) if live is not None else None,
+        actual_cost=_ledger_actual_cost(live, getattr(getattr(live, "contract", None), "project", None), as_of) if live is not None else None,
         planned_progress_percent=None,
         baseline_start=snapshot.baseline_start_date,
         baseline_end=snapshot.baseline_end_date,
@@ -288,7 +313,7 @@ def item_evm(item, as_of: Optional[date] = None, *, use_approved_baseline: bool 
     return calculate_item_evm(
         bac=bac,
         progress_percent=getattr(item, "actual_progress_percentage", 0) or 0,
-        actual_cost=getattr(item, "actual_cost", None),
+        actual_cost=_ledger_actual_cost(item, project, as_of),
         planned_progress_percent=getattr(item, "planned_progress_percentage", None),
         baseline_start=getattr(item, "baseline_start_date", None),
         baseline_end=getattr(item, "baseline_end_date", None),
@@ -397,7 +422,14 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
             results.append(calculate_item_evm(
                 bac=_d(snapshot.bac) * scale,
                 progress_percent=0,
-                actual_cost=None,
+                actual_cost=_ledger_actual_cost(
+                    type("LedgerItemRef", (), {
+                        "id": snapshot.contract_item_id,
+                        "company_id": getattr(project, "company_id", None),
+                    })(),
+                    project,
+                    report_date,
+                ),
                 baseline_start=snapshot.baseline_start_date,
                 baseline_end=snapshot.baseline_end_date,
                 as_of=report_date,
@@ -406,7 +438,7 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
         results.append(calculate_item_evm(
             bac=_d(snapshot.bac) * scale,
             progress_percent=live.actual_progress_percentage,
-            actual_cost=live.actual_cost,
+            actual_cost=_ledger_actual_cost(live, project, report_date),
             planned_progress_percent=None,
             baseline_start=snapshot.baseline_start_date,
             baseline_end=snapshot.baseline_end_date,
@@ -642,7 +674,8 @@ def generate_s_curve(
                 adjusted_amount=None,
                 original_amount=None,
                 actual_progress_percentage=getattr(live, "actual_progress_percentage", 0) if live else 0,
-                actual_cost=getattr(live, "actual_cost", None) if live else None,
+                actual_cost=_ledger_actual_cost(live, project, as_of) if live else None,
+                company_id=getattr(project, "company_id", None),
                 baseline_start_date=snapshot.baseline_start_date,
                 baseline_end_date=snapshot.baseline_end_date,
                 actual_start_date=getattr(live, "actual_start_date", None) if live else None,
@@ -724,8 +757,9 @@ def generate_s_curve(
             item.adjusted_amount if item.adjusted_amount is not None else item.original_amount
         ))
         progress = _progress_percent(item.actual_progress_percentage)
-        ac_known = getattr(item, "actual_cost", None) is not None
-        ac = _d(item.actual_cost)
+        ledger_ac = _ledger_actual_cost(item, project, as_of)
+        ac_known = ledger_ac is not None
+        ac = _d(ledger_ac)
         ev_final = _q(bac * progress / Decimal("100"))
 
         item_start = getattr(item, "baseline_start_date", None)
@@ -751,6 +785,7 @@ def generate_s_curve(
             "ev_final": ev_final,
             "ac_final": ac,
             "ac_known": ac_known,
+            "item": item,
             "b_start": b_start,
             "b_end": b_end,
         })
@@ -792,8 +827,15 @@ def generate_s_curve(
                 ev_history = True
             else:
                 ev_series.append(None)
-            # Dated actual cost is not stored. Never stretch today's AC backwards.
-            ac_series.append(None)
+            historical_cost = Decimal("0")
+            historical_cost_complete = bool(item_data)
+            for entry in item_data:
+                item_cost = _ledger_actual_cost(entry["item"], project, point)
+                if item_cost is None:
+                    historical_cost_complete = False
+                    break
+                historical_cost += _d(item_cost)
+            ac_series.append(float(_q(historical_cost)) if historical_cost_complete else None)
         elif point < as_of:
             ev_series.append(None)
             ac_series.append(None)
@@ -810,7 +852,10 @@ def generate_s_curve(
         baseline_valid=baseline_valid,
         ev_history=ev_history,
         ev_history_partial=ev_history_partial,
-        ac_history=False,
+        ac_history=any(
+            point < as_of and value is not None
+            for point, value in zip(points, ac_series)
+        ),
         ac_complete=current_ac_complete,
         baseline_complete=baseline_complete,
         baseline_version=baseline_version,
