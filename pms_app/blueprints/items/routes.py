@@ -70,7 +70,7 @@ def _to_date(v):
         return None
 
 def _cost_item_or_404(item_id: int):
-    item = _cost_item_or_404(item_id)
+    item = get_item_or_403(item_id)
     project = item.contract.project
     if (
         item.company_id != project.company_id
