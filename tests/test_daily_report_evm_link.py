@@ -512,3 +512,52 @@ def test_locked_review_serializes_stale_decisions(db_session):
         assert "وضعیت فعلی" in str(exc)
     db_session.rollback()
     assert db_session.get(DailyReport, report.id).status == "approved"
+
+
+def test_approved_stale_report_cannot_regress_cumulative_quantity(db_session):
+    from pms_app.models.daily_report import DailyReportProgress
+
+    company = Company(name="Quantity Monotonic Company")
+    db_session.add(company)
+    db_session.flush()
+    project = Project(
+        company_id=company.id, project_code="QTY-MONO", project_name="Quantity",
+        industry="construction", base_currency="IRR", status="active",
+    )
+    db_session.add(project)
+    db_session.flush()
+    contract = Contract(
+        project_id=project.id, company_id=company.id, contract_number="QTY-1",
+        contract_title="Quantity", contract_type="EPC",
+        pricing_model="lumpsum", currency="IRR",
+    )
+    item = ContractItem(
+        contract=contract, company_id=company.id, title="Cumulative Work",
+        description="Cumulative Work", original_amount=1000,
+        adjusted_amount=1000, actual_progress_percentage=60,
+        actual_quantity=100,
+    )
+    db_session.add_all([project, contract, item])
+    db_session.flush()
+
+    report = DailyReport(
+        company_id=company.id, project_id=project.id, submitted_by_id=1,
+        report_date=date.today(), status="submitted",
+        progress_updates=[{
+            "contract_item_id": item.id,
+            "progress_percent": 40,
+            "quantity_done": 60,
+            "structure_tag": "ST-QTY",
+        }],
+    )
+    db_session.add(report)
+    db_session.flush()
+
+    report.approve(2, comment="Back-dated quantity snapshot", apply_progress=True)
+    db_session.flush()
+
+    assert float(item.actual_quantity) == 100.0
+    history = DailyReportProgress.query.filter_by(report_id=report.id).one()
+    # Keep the submitted snapshot unchanged for audit and traceability.
+    assert float(history.quantity_done) == 60.0
+    assert float(item.actual_progress_percentage) == 60.0

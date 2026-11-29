@@ -449,7 +449,15 @@ class DailyReport(db.Model):
                 current_pct = Decimal(str(item.actual_progress_percentage or 0))
                 item.actual_progress_percentage = max(current_pct, incoming_pct)
             if qty_value is not None:
-                item.actual_quantity = qty_value
+                # ContractItem.actual_quantity is the cumulative BOQ quantity
+                # completed to date. A back-dated/stale report may contain a
+                # lower snapshot; retain the maximum operational quantity.
+                current_qty = (
+                    Decimal(str(item.actual_quantity))
+                    if item.actual_quantity is not None
+                    else qty_value
+                )
+                item.actual_quantity = max(current_qty, qty_value)
             db.session.add(DailyReportProgress(
                 report=self, contract_item_id=item.id, company_id=self.company_id,
                 project_id=self.project_id, location=location or None,
