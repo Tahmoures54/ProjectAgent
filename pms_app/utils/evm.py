@@ -11,7 +11,10 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Sequence, Union
 
-from pms_app.services.project_baseline_resolver import resolve_project_baseline
+from pms_app.services.project_baseline_resolver import (
+    has_project_baseline_history,
+    resolve_project_baseline,
+)
 
 Number = Union[int, float, Decimal, None]
 
@@ -254,6 +257,14 @@ def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
             if item_id is not None:
                 live_items[item_id] = item
 
+    if baseline is None and has_project_baseline_history(project):
+        result = aggregate_evm([])
+        result.baseline_complete = False
+        result.ac = None
+        result.ac_complete = False
+        result.baseline_basis = "no_baseline_effective_on_report_date"
+        return result
+
     if baseline is None:
         results = [item_evm(item, as_of=report_date) for item in live_items.values()]
         result = aggregate_evm(results)
@@ -495,10 +506,14 @@ def generate_s_curve(
     as_of = as_of or getattr(project, "data_date", None) or date.today()
     grouped_history = _history_by_item(progress_history)
     selected_baseline = resolve_project_baseline(project, as_of=as_of)
-    baseline_complete = True
+    baseline_complete = not (selected_baseline is None and has_project_baseline_history(project))
     baseline_version = None
     baseline_effective_from = None
-    baseline_basis = "unapproved_current_fields"
+    baseline_basis = (
+        "no_baseline_effective_on_report_date"
+        if not baseline_complete
+        else "unapproved_current_fields"
+    )
 
     live_items = []
     for contract in getattr(project, "contracts", []):
@@ -535,6 +550,10 @@ def generate_s_curve(
             ))
         project_baseline_start = selected_baseline.baseline_start_date
         project_baseline_end = selected_baseline.baseline_finish_date
+    elif has_project_baseline_history(project):
+        items = []
+        project_baseline_start = None
+        project_baseline_end = None
     else:
         items = live_items
         project_baseline_start = getattr(project, "baseline_start_date", None)
@@ -643,7 +662,7 @@ def generate_s_curve(
     ac_series = []
     date_strs = []
     current_ev = sum((entry["ev_final"] for entry in item_data), Decimal("0"))
-    current_ac_complete = all(entry["ac_known"] for entry in item_data)
+    current_ac_complete = bool(item_data) and all(entry["ac_known"] for entry in item_data) and not (baseline_history_exists and selected_baseline is None)
     current_ac = sum((entry["ac_final"] for entry in item_data), Decimal("0"))
     ev_history = False
     ev_history_partial = bool(grouped_history) and tracked_items < len(item_data)
