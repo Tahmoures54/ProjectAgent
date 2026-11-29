@@ -106,9 +106,9 @@ def test_postgresql_fresh_database_upgrades_to_head():
     try:
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
-        assert {"users", "companies", "projects", "daily_reports", "daily_report_progress", "action_item_history", "stripe_webhook_events", "project_baselines", "project_baseline_items"}.issubset(tables)
+        assert {"users", "companies", "projects", "daily_reports", "daily_report_progress", "action_item_history", "stripe_webhook_events", "project_baselines", "project_baseline_items", "actual_cost_entries"}.issubset(tables)
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261129_project_baselines"
+        assert revision == "20261129_actual_cost_ledger"
     finally:
         engine.dispose()
