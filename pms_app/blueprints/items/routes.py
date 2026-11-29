@@ -69,11 +69,23 @@ def _to_date(v):
     except Exception:
         return None
 
+def _cost_item_or_404(item_id: int):
+    item = _cost_item_or_404(item_id)
+    project = item.contract.project
+    if (
+        item.company_id != project.company_id
+        or item.contract.company_id != project.company_id
+    ):
+        from flask import abort
+        abort(404)
+    return item
+
+
 @bp.route("/items/<int:item_id>/costs", methods=["GET"])
 @login_required
 @permission_required("items.read")
 def actual_costs(item_id: int):
-    item = get_item_or_403(item_id)
+    item = _cost_item_or_404(item_id)
     project = item.contract.project
     entries = (
         ActualCostEntry.query
@@ -120,7 +132,7 @@ def actual_costs(item_id: int):
 @login_required
 @permission_required("items.write")
 def actual_cost_create(item_id: int):
-    item = get_item_or_403(item_id)
+    item = _cost_item_or_404(item_id)
     project = item.contract.project
     try:
         cost_date = date.fromisoformat((request.form.get("cost_date") or "").strip())
@@ -151,7 +163,7 @@ def actual_cost_create(item_id: int):
 @login_required
 @permission_required("items.write")
 def actual_cost_post(item_id: int, entry_id: int):
-    item = get_item_or_403(item_id)
+    item = _cost_item_or_404(item_id)
     entry = ActualCostEntry.query.filter_by(
         id=entry_id,
         company_id=item.company_id,
@@ -176,7 +188,7 @@ def actual_cost_post(item_id: int, entry_id: int):
 @login_required
 @permission_required("items.write")
 def actual_cost_reverse(item_id: int, entry_id: int):
-    item = get_item_or_403(item_id)
+    item = _cost_item_or_404(item_id)
     entry = ActualCostEntry.query.filter_by(
         id=entry_id,
         company_id=item.company_id,
