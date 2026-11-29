@@ -1,252 +1,181 @@
-{# Path: pms_app/templates/main/dashboard.html #}
 {% extends "base.html" %}
-{% block title %}داشبورد | Project Agent{% endblock %}
-
+{% block title %}مرکز کنترل پروژه‌ها | Project Agent{% endblock %}
+{% block meta %}
+<meta name="description" content="داشبورد عملیاتی کنترل پروژه: وضعیت پرتفوی، گزارش‌های منتظر تأیید، کانسرن‌ها و دسترسی سریع به پروژه‌ها.">
+{% endblock %}
 {% block content %}
-
 {% set can_manage_projects = current_user.is_authenticated and (
-    current_user.is_owner or
-    current_user.is_company_admin or
-    current_user.has_permission('projects.write')
+    current_user.is_owner or current_user.is_company_admin or current_user.has_permission('projects.write')
 ) %}
-
-<main class="max-w-7xl mx-auto space-y-8 px-4 sm:px-6 lg:px-8 py-8 transition-colors duration-300" role="main" id="main-content">
-
-  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 md:p-8 overflow-hidden relative">
-    <div class="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 rounded-full -mr-16 -mt-16"></div>
-    
-    <header class="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-      <div class="flex items-center gap-5">
-        <div class="hidden sm:flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-lg shadow-indigo-200 dark:shadow-none">
-          <i class="fas fa-chart-line text-2xl"></i>
-        </div>
-        <div>
-          <h1 class="text-2xl md:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-            داشبورد مدیریت
-          </h1>
-          <div class="mt-2 flex items-center gap-3 flex-wrap">
-            <p class="text-gray-600 dark:text-gray-400">
-              خوش آمدید، <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ current_user.full_name or "کاربر گرامی" }}</span>
-            </p>
-            {% if current_user.role_names() %}
-              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">
-                {{ current_user.role_names() | join(" / ") }}
-              </span>
-            {% endif %}
-          </div>
+<div class="max-w-7xl mx-auto space-y-6 py-2" dir="rtl" id="main-content">
+  <section class="relative overflow-hidden rounded-3xl bg-slate-950 text-white p-6 md:p-8">
+    <div class="absolute inset-0 opacity-30 pointer-events-none" style="background:radial-gradient(circle at 12% 10%,#0e7490,transparent 35%),radial-gradient(circle at 90% 90%,#1d4ed8,transparent 34%)"></div>
+    <div class="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
+      <div>
+        <div class="flex items-center gap-2 text-cyan-200 text-xs font-bold mb-3"><i class="fas fa-gauge-high"></i> مرکز فرماندهی پروژه</div>
+        <h1 class="text-2xl md:text-3xl font-black">سلام {{ current_user.full_name or 'همکار گرامی' }}، خوش آمدید</h1>
+        <p class="text-slate-300 mt-2 max-w-2xl text-sm md:text-base">نمایی از پرتفوی شرکت، موارد نیازمند تصمیم و آخرین فعالیت‌های پروژه‌ها؛ برای اقدام سریع‌تر و کنترل دقیق‌تر.</p>
+        <div class="flex flex-wrap gap-2 mt-4">
+          {% if current_user.role_names() %}
+          <span class="rounded-full bg-white/10 border border-white/15 px-3 py-1 text-xs">{{ current_user.role_names()|join(' / ') }}</span>
+          {% endif %}
+          <span class="rounded-full bg-white/10 border border-white/15 px-3 py-1 text-xs">اشتراک: {{ user_plan|default('رایگان') }}</span>
+          <span id="current-date" class="rounded-full bg-white/10 border border-white/15 px-3 py-1 text-xs"></span>
         </div>
       </div>
-
-      <div class="flex flex-col items-end gap-2">
-        <div class="flex items-center gap-4 bg-gray-50 dark:bg-gray-700/50 p-2 px-4 rounded-xl">
-            <span class="text-sm text-gray-500 dark:text-gray-400">اشتراک فعلی:</span>
-            <span class="px-3 py-1 bg-white dark:bg-gray-800 rounded-lg text-xs font-bold text-emerald-600 shadow-sm border border-emerald-100 dark:border-emerald-900/50">
-                {{ user_plan|default('رایگان') }}
-            </span>
-        </div>
-        <p class="text-xs text-gray-400 dark:text-gray-500" id="current-date"></p>
+      <div class="flex flex-wrap gap-3">
+        {% if can_manage_projects %}
+        <a href="{{ url_for('projects.project_new') }}" class="inline-flex items-center gap-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold px-5 py-3 no-underline"><i class="fas fa-plus"></i> ایجاد پروژه</a>
+        {% endif %}
+        <a href="{{ url_for('projects.projects') }}" class="inline-flex items-center gap-2 rounded-xl border border-white/20 hover:bg-white/10 text-white font-bold px-5 py-3 no-underline"><i class="fas fa-folder-open"></i> همه پروژه‌ها</a>
       </div>
-    </header>
-  </div>
-
-  <section class="grid grid-cols-2 md:grid-cols-5 gap-3" aria-label="دسترسی سریع">
-    <a href="{{ url_for('projects.projects') }}" class="pa-report-card flex items-center gap-3 p-4">
-      <span class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 flex items-center justify-center"><i class="fas fa-folder-open"></i></span>
-      <span class="text-sm font-bold text-gray-800 dark:text-white">پروژه‌ها</span>
-    </a>
-    <a href="{{ url_for('daily_reports.index') }}" class="pa-report-card flex items-center gap-3 p-4">
-      <span class="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-900/30 text-orange-600 flex items-center justify-center"><i class="fas fa-clipboard-list"></i></span>
-      <span class="text-sm font-bold text-gray-800 dark:text-white">گزارش روزانه</span>
-    </a>
-    <a href="{{ url_for('concerns.index') }}" class="pa-report-card flex items-center gap-3 p-4">
-      <span class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 flex items-center justify-center"><i class="fas fa-triangle-exclamation"></i></span>
-      <span class="text-sm font-bold text-gray-800 dark:text-white">کانسرن‌ها</span>
-    </a>
-    <a href="{{ url_for('reports.reports') }}" class="pa-report-card flex items-center gap-3 p-4">
-      <span class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-900/30 text-sky-600 flex items-center justify-center"><i class="fas fa-chart-pie"></i></span>
-      <span class="text-sm font-bold text-gray-800 dark:text-white">مرکز گزارش</span>
-    </a>
-    <a href="{{ url_for('billing.pricing') }}" class="pa-report-card flex items-center gap-3 p-4 col-span-2 md:col-span-1">
-      <span class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 flex items-center justify-center"><i class="fas fa-crown"></i></span>
-      <span class="text-sm font-bold text-gray-800 dark:text-white">پلن‌ها</span>
-    </a>
+    </div>
   </section>
 
-  <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" aria-label="آمار کلیدی">
+  <section class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4" aria-label="شاخص‌های پرتفوی">
     {% set stats = [
-        {'title': 'کل پروژه‌ها', 'value': total_projects|default(projects|length), 'icon': 'fa-folder', 'color': 'indigo', 'desc': 'مدیریت منابع و تیم‌ها'},
-        {'title': 'قراردادهای فعال', 'value': total_contracts|default(0), 'icon': 'fa-file-signature', 'color': 'emerald', 'desc': 'تعهدات جاری مالی'},
-        {'title': 'در جریان', 'value': ongoing_projects|default(0), 'icon': 'fa-spinner fa-spin-pulse', 'color': 'blue', 'desc': 'عملیات در حال اجرا'},
-        {'title': 'تأخیردار', 'value': delayed_projects|default(0), 'icon': 'fa-clock-rotate-left', 'color': 'rose', 'desc': 'نیاز به بررسی فوری'}
+      {'title':'کل پروژه‌ها','value':total_projects|default(0),'desc':'پروژه‌های در دسترس شما','icon':'fa-diagram-project','tone':'sky'},
+      {'title':'قراردادها','value':total_contracts|default(0),'desc':'قراردادهای ثبت‌شده','icon':'fa-file-signature','tone':'emerald'},
+      {'title':'پروژه‌های در جریان','value':ongoing_projects|default(0),'desc':'وضعیت اجرایی فعال','icon':'fa-person-running','tone':'indigo'},
+      {'title':'پروژه‌های تأخیردار','value':delayed_projects|default(0),'desc':'نیازمند بررسی برنامه','icon':'fa-clock','tone':'rose'}
     ] %}
-
     {% for stat in stats %}
-    <div class="group bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 hover:border-{{ stat.color }}-300 dark:hover:border-{{ stat.color }}-500/50 transition-all duration-300">
-      <div class="flex items-center justify-between mb-4">
-        <div class="p-3 bg-{{ stat.color }}-50 dark:bg-{{ stat.color }}-900/20 rounded-xl text-{{ stat.color }}-600 dark:text-{{ stat.color }}-400 group-hover:scale-110 transition-transform">
-          <i class="fas {{ stat.icon }} text-xl"></i>
-        </div>
-        <span class="text-3xl font-black text-gray-800 dark:text-white">{{ stat.value }}</span>
+    <article class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 md:p-5 shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs md:text-sm text-slate-500 dark:text-slate-400 font-bold">{{ stat.title }}</span>
+        <span class="w-9 h-9 rounded-xl flex items-center justify-center bg-{{ stat.tone }}-50 dark:bg-{{ stat.tone }}-900/30 text-{{ stat.tone }}-600"><i class="fas {{ stat.icon }}"></i></span>
       </div>
-      <h3 class="text-sm font-bold text-gray-700 dark:text-gray-300">{{ stat.title }}</h3>
-      <p class="text-xs text-gray-500 dark:text-gray-500 mt-1">{{ stat.desc }}</p>
-    </div>
+      <div class="text-3xl md:text-4xl font-black text-slate-900 dark:text-white mt-3 tabular-nums">{{ stat.value }}</div>
+      <p class="text-xs text-slate-500 mt-1">{{ stat.desc }}</p>
+    </article>
     {% endfor %}
   </section>
 
-  <section class="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="وضعیت عملیاتی">
-    <a href="{{ url_for('daily_reports.index', status='submitted') }}" class="bg-white dark:bg-gray-800 p-5 rounded-2xl border border-orange-100 dark:border-orange-900/40 hover:border-orange-300 no-underline">
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-bold text-gray-700 dark:text-gray-200">گزارش در انتظار تأیید</span>
-        <span class="text-2xl font-black text-orange-600">{{ pending_reports_count|default(0) }}</span>
-      </div>
-      <p class="text-xs text-gray-500 mt-2">ارسال‌شده یا در حال بررسی</p>
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-3" aria-label="موارد نیازمند اقدام">
+    <a href="{{ url_for('daily_reports.index', status='submitted') }}" class="group bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-900/50 rounded-2xl p-5 hover:-translate-y-0.5 hover:shadow-md transition no-underline">
+      <div class="flex items-center justify-between"><span class="font-bold text-slate-800 dark:text-white">گزارش‌های منتظر بررسی</span><i class="fas fa-arrow-left text-slate-400 group-hover:text-amber-600"></i></div>
+      <div class="text-3xl font-black text-amber-600 mt-3">{{ pending_reports_count|default(0) }}</div>
+      <p class="text-xs text-slate-500 mt-1">گزارش‌هایی که تصمیم مدیر لازم دارند</p>
     </a>
-    <a href="{{ url_for('concerns.index') }}" class="bg-white dark:bg-gray-800 p-5 rounded-2xl border border-amber-100 dark:border-amber-900/40 hover:border-amber-300 no-underline">
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-bold text-gray-700 dark:text-gray-200">کانسرن باز</span>
-        <span class="text-2xl font-black text-amber-600">{{ open_concerns_count|default(0) }}</span>
-      </div>
-      <p class="text-xs text-gray-500 mt-2">نیاز به رسیدگی</p>
+    <a href="{{ url_for('concerns.index') }}" class="group bg-white dark:bg-slate-800 border border-orange-200 dark:border-orange-900/50 rounded-2xl p-5 hover:-translate-y-0.5 hover:shadow-md transition no-underline">
+      <div class="flex items-center justify-between"><span class="font-bold text-slate-800 dark:text-white">کانسرن‌های باز</span><i class="fas fa-arrow-left text-slate-400 group-hover:text-orange-600"></i></div>
+      <div class="text-3xl font-black text-orange-600 mt-3">{{ open_concerns_count|default(0) }}</div>
+      <p class="text-xs text-slate-500 mt-1">موارد نیازمند پیگیری و اقدام</p>
     </a>
-    <a href="{{ url_for('concerns.index', priority='critical') }}" class="bg-white dark:bg-gray-800 p-5 rounded-2xl border border-rose-100 dark:border-rose-900/40 hover:border-rose-300 no-underline">
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-bold text-gray-700 dark:text-gray-200">کانسرن بحرانی</span>
-        <span class="text-2xl font-black text-rose-600">{{ critical_concerns_count|default(0) }}</span>
-      </div>
-      <p class="text-xs text-gray-500 mt-2">اولویت فوری</p>
+    <a href="{{ url_for('concerns.index', priority='critical') }}" class="group bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-5 hover:-translate-y-0.5 hover:shadow-md transition no-underline">
+      <div class="flex items-center justify-between"><span class="font-bold text-slate-800 dark:text-white">کانسرن‌های بحرانی</span><i class="fas fa-arrow-left text-slate-400 group-hover:text-rose-600"></i></div>
+      <div class="text-3xl font-black text-rose-600 mt-3">{{ critical_concerns_count|default(0) }}</div>
+      <p class="text-xs text-slate-500 mt-1">اولویت بالاتر برای رسیدگی</p>
     </a>
   </section>
 
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-hidden">
-      <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-        <h2 class="text-sm font-bold text-gray-800 dark:text-white">گزارش‌های منتظر تأیید</h2>
-        <a href="{{ url_for('daily_reports.index') }}" class="text-xs text-indigo-600 font-bold no-underline">همه</a>
+  <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" aria-label="میانبرهای کاری">
+    <a href="{{ url_for('projects.projects') }}" class="pa-report-card text-center p-4"><i class="fas fa-folder-tree text-xl text-sky-600"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">پروژه‌ها</span></a>
+    <a href="{{ url_for('daily_reports.index') }}" class="pa-report-card text-center p-4"><i class="fas fa-clipboard-check text-xl text-amber-600"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">گزارش روزانه</span></a>
+    <a href="{{ url_for('concerns.index') }}" class="pa-report-card text-center p-4"><i class="fas fa-triangle-exclamation text-xl text-rose-600"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">کانسرن‌ها</span></a>
+    <a href="{{ url_for('reports.reports') }}" class="pa-report-card text-center p-4"><i class="fas fa-chart-column text-xl text-indigo-600"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">گزارش‌ها و EVM</span></a>
+    <a href="{{ url_for('billing.pricing') }}" class="pa-report-card text-center p-4"><i class="fas fa-crown text-xl text-emerald-600"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">تعرفه‌ها</span></a>
+    <a href="{{ url_for('main.help') }}" class="pa-report-card text-center p-4"><i class="fas fa-circle-question text-xl text-slate-500"></i><span class="block text-xs font-bold mt-2 text-slate-700 dark:text-slate-200">راهنما</span></a>
+  </section>
+
+  <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+        <div><h2 class="font-black text-slate-900 dark:text-white">گزارش‌های نیازمند تأیید</h2><p class="text-xs text-slate-500 mt-1">برای جلوگیری از عقب‌ماندن چرخه گزارش</p></div>
+        <a href="{{ url_for('daily_reports.index') }}" class="text-xs font-bold text-brand-600 no-underline">مشاهده همه</a>
       </div>
-      <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+      <ul class="divide-y divide-slate-100 dark:divide-slate-700">
         {% for r in pending_reports|default([]) %}
-        <li>
-          <a href="{{ url_for('daily_reports.detail', report_id=r.id) }}" class="flex items-center justify-between px-5 py-3 hover:bg-orange-50/40 no-underline">
-            <div>
-              <div class="text-sm font-bold text-gray-800 dark:text-white">{{ r.project.project_name if r.project else 'پروژه' }}</div>
-              <div class="text-xs text-gray-500">{{ r.report_date }} · {{ r.status_label }}</div>
-            </div>
-            <i class="fas fa-chevron-left text-xs text-gray-400"></i>
-          </a>
-        </li>
-        {% else %}
-        <li class="px-5 py-8 text-sm text-gray-400 text-center">گزارش در انتظار تأیید نیست.</li>
-        {% endfor %}
+        <li><a href="{{ url_for('daily_reports.detail', report_id=r.id) }}" class="flex items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-700/40 no-underline">
+          <div class="min-w-0"><div class="font-bold text-sm text-slate-800 dark:text-white truncate">{{ r.project.project_name if r.project else 'پروژه' }}</div><div class="text-xs text-slate-500 mt-1">{{ r.report_date }} · {{ r.status_label }}</div></div><i class="fas fa-chevron-left text-xs text-slate-400"></i>
+        </a></li>
+        {% else %}<li class="px-5 py-8 text-center text-sm text-slate-400"><i class="fas fa-circle-check text-emerald-500 text-xl block mb-2"></i>گزارش معوقی برای بررسی نمایش داده نمی‌شود.</li>{% endfor %}
       </ul>
     </div>
-    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-hidden">
-      <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-        <h2 class="text-sm font-bold text-gray-800 dark:text-white">کانسرن‌های نیازمند اقدام</h2>
-        <a href="{{ url_for('concerns.index') }}" class="text-xs text-indigo-600 font-bold no-underline">همه</a>
+    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+        <div><h2 class="font-black text-slate-900 dark:text-white">کانسرن‌های باز</h2><p class="text-xs text-slate-500 mt-1">مسائل اجرایی و مدیریتی نیازمند پیگیری</p></div>
+        <a href="{{ url_for('concerns.index') }}" class="text-xs font-bold text-brand-600 no-underline">مشاهده همه</a>
       </div>
-      <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+      <ul class="divide-y divide-slate-100 dark:divide-slate-700">
         {% for c in open_concerns|default([]) %}
-        <li>
-          <a href="{{ url_for('concerns.detail', concern_id=c.id) }}" class="flex items-center justify-between px-5 py-3 hover:bg-rose-50/40 no-underline">
-            <div>
-              <div class="text-sm font-bold text-gray-800 dark:text-white">{{ c.title }}</div>
-              <div class="text-xs text-gray-500">{{ c.priority_label }} · {{ c.status_label }}</div>
-            </div>
-            <i class="fas fa-chevron-left text-xs text-gray-400"></i>
-          </a>
-        </li>
-        {% else %}
-        <li class="px-5 py-8 text-sm text-gray-400 text-center">کانسرن بازی برای نمایش نیست.</li>
-        {% endfor %}
+        <li><a href="{{ url_for('concerns.detail', concern_id=c.id) }}" class="flex items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-700/40 no-underline">
+          <div class="min-w-0"><div class="font-bold text-sm text-slate-800 dark:text-white truncate">{{ c.title }}</div><div class="text-xs text-slate-500 mt-1">{{ c.priority_label }} · {{ c.status_label }}</div></div><i class="fas fa-chevron-left text-xs text-slate-400"></i>
+        </a></li>
+        {% else %}<li class="px-5 py-8 text-center text-sm text-slate-400"><i class="fas fa-check-double text-emerald-500 text-xl block mb-2"></i>کانسرن بازی برای نمایش نیست.</li>{% endfor %}
       </ul>
     </div>
   </section>
 
-  <section class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
-    <div class="px-6 py-5 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/50">
-      <div class="flex items-center gap-3">
-        <div class="w-2 h-6 bg-indigo-600 rounded-full"></div>
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">پرتفوی پروژه‌ها</h2>
-      </div>
-      {% if can_manage_projects %}
-      <a href="{{ url_for('projects.project_new') }}" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm px-4 py-2 rounded-xl transition-all shadow-md shadow-indigo-200 dark:shadow-none">
-        <i class="fas fa-plus-circle"></i>
-        <span>پروژه جدید</span>
-      </a>
-      {% endif %}
-    </div>
-
+  <section class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <header class="p-5 md:p-6 border-b border-slate-100 dark:border-slate-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div><h2 class="text-lg font-black text-slate-900 dark:text-white">پرتفوی پروژه‌ها</h2><p class="text-xs text-slate-500 mt-1">جستجو و فیلتر پروژه‌های مجاز در محدوده شرکت شما</p></div>
+      {% if can_manage_projects %}<a href="{{ url_for('projects.project_new') }}" class="inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl px-4 py-2.5 text-sm font-bold no-underline"><i class="fas fa-plus"></i> پروژه جدید</a>{% endif %}
+    </header>
+    <form method="GET" action="{{ url_for('main.dashboard') }}" class="p-4 md:px-6 bg-slate-50 dark:bg-slate-900/30 border-b border-slate-100 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-[1fr_200px_auto_auto] gap-2">
+      <label class="sr-only" for="project-search">جستجوی پروژه</label>
+      <input id="project-search" type="search" name="q" value="{{ search_term|default('') }}" placeholder="نام یا کد پروژه..." class="pa-input">
+      <label class="sr-only" for="project-status">وضعیت پروژه</label>
+      <select id="project-status" name="status" class="pa-input">
+        <option value="">همه وضعیت‌ها</option>
+        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>فعال</option>
+        <option value="on_hold" {% if status_filter == 'on_hold' %}selected{% endif %}>متوقف موقت</option>
+        <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>تکمیل‌شده</option>
+        <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>بایگانی</option>
+        <option value="cancelled" {% if status_filter in ['cancelled','canceled'] %}selected{% endif %}>لغوشده</option>
+      </select>
+      <button class="rounded-xl bg-slate-900 hover:bg-slate-700 text-white px-5 py-2 font-bold text-sm" type="submit"><i class="fas fa-search ml-1"></i> جستجو</button>
+      <a href="{{ url_for('main.dashboard') }}" class="rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-2 text-center text-sm font-bold text-slate-600 dark:text-slate-300 no-underline">پاک‌کردن</a>
+    </form>
     {% if projects %}
-    <div class="p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+    <div class="divide-y divide-slate-100 dark:divide-slate-700">
       {% for p in projects %}
-      <article class="pa-report-card">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-[10px] font-black tracking-widest text-indigo-500 uppercase">{{ p.project_code or '—' }}</p>
-            <h3 class="font-black text-gray-800 dark:text-white truncate">{{ p.project_name }}</h3>
-            <p class="text-xs text-gray-400 mt-1">{{ p.industry or 'عمومی' }}</p>
+      <article class="p-5 md:px-6 hover:bg-slate-50/70 dark:hover:bg-slate-700/20 transition">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-4">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2 mb-1"><span class="text-[11px] font-black text-brand-700 dark:text-brand-300">{{ p.project_code or 'بدون کد' }}</span><span class="text-slate-300">·</span><span class="text-[11px] text-slate-500">{{ p.industry or 'عمومی' }}</span></div>
+            <h3 class="font-black text-slate-900 dark:text-white">{{ p.project_name }}</h3>
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span class="rounded-full px-2.5 py-1 {% if p.status == 'active' %}bg-emerald-50 text-emerald-700{% elif p.status == 'on_hold' %}bg-amber-50 text-amber-700{% else %}bg-slate-100 text-slate-600{% endif %}">{{ p.status_title or 'وضعیت نامشخص' }}</span>
+              {% if p.is_delayed %}<span class="rounded-full bg-rose-50 text-rose-700 px-2.5 py-1"><i class="fas fa-clock ml-1"></i>نیازمند بررسی تأخیر</span>{% endif %}
+            </div>
           </div>
-          <span class="px-2.5 py-1 rounded-lg text-[10px] font-black
-            {% if p.status == 'active' %}bg-emerald-100 text-emerald-700{% elif p.status == 'on_hold' %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-600{% endif %}">
-            {{ p.status_title or 'نامشخص' }}
-          </span>
-        </div>
-        <div class="mt-4 flex items-center gap-2">
-          <div class="flex-1 h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-            <div class="h-full bg-indigo-500 rounded-full" style="width: {{ p.progress|default(0) }}%"></div>
+          <div class="w-full lg:w-56">
+            <div class="flex items-center justify-between text-xs mb-2"><span class="text-slate-500">پیشرفت ثبت‌شده</span><strong class="text-slate-800 dark:text-white">{{ "%.0f"|format(p.progress|default(0)) }}٪</strong></div>
+            <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-brand-500 to-cyan-400" style="width:{{ [p.progress|default(0)|float,100]|min }}%"></div></div>
           </div>
-          <span class="text-xs font-black text-gray-600">{{ "%.0f"|format(p.progress|default(0)) }}%</span>
-        </div>
-        <div class="mt-4 grid grid-cols-2 gap-2">
-          <a href="{{ url_for('projects.project_view', project_id=p.id) }}" class="text-center py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold no-underline">کنترل</a>
-          <a href="{{ url_for('projects.epc_controls', project_id=p.id) }}" class="text-center py-2 rounded-xl bg-slate-50 dark:bg-slate-700 text-xs font-bold no-underline">EPC</a>
+          <div class="flex gap-2 lg:w-48">
+            <a href="{{ url_for('projects.project_view', project_id=p.id) }}" class="flex-1 text-center rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3 py-2.5 no-underline">ورود به پروژه</a>
+            <a href="{{ url_for('projects.epc_controls', project_id=p.id) }}" class="rounded-xl border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 px-3 py-2.5 text-xs font-bold no-underline" title="کنترل‌های EPC">EPC</a>
+          </div>
         </div>
       </article>
       {% endfor %}
     </div>
     {% else %}
-    <div class="px-6 py-20 text-center">
-      <div class="flex flex-col items-center justify-center">
-        <div class="w-20 h-20 bg-gray-50 dark:bg-gray-700/50 rounded-full flex items-center justify-center text-gray-300 dark:text-gray-600 mb-4">
-          <i class="fas fa-folder-open text-4xl"></i>
-        </div>
-        <h3 class="text-lg font-bold text-gray-800 dark:text-white">هنوز پروژه‌ای ندارید</h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto mt-2">اولین پروژه را بسازید، تیم را دعوت کنید، سپس گزارش روزانه و کانسرن را فعال کنید.</p>
-        {% if can_manage_projects %}
-        <a href="{{ url_for('projects.project_new') }}" class="mt-6 bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-bold transition-all">
-          ایجاد اولین پروژه
-        </a>
-        {% endif %}
-      </div>
+    <div class="p-10 md:p-16 text-center">
+      <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-400 mx-auto flex items-center justify-center text-2xl"><i class="fas fa-folder-open"></i></div>
+      <h3 class="font-black text-slate-900 dark:text-white mt-4">{{ 'پروژه‌ای با این فیلتر پیدا نشد' if search_term or status_filter else 'هنوز پروژه‌ای ندارید' }}</h3>
+      <p class="text-sm text-slate-500 mt-2">{{ 'فیلترها را تغییر دهید یا پاک کنید.' if search_term or status_filter else 'اولین پروژه را بسازید، تیم را اضافه کنید و ساختار قرارداد و گزارش روزانه را راه‌اندازی کنید.' }}</p>
+      {% if can_manage_projects and not search_term and not status_filter %}<a href="{{ url_for('projects.project_new') }}" class="inline-flex mt-5 bg-brand-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm no-underline">ایجاد اولین پروژه</a>{% endif %}
     </div>
     {% endif %}
-
     {% if pagination and pagination.pages > 1 %}
-    <div class="px-6 py-4 bg-gray-50 dark:bg-gray-900/30 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">
-      <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">نمایش صفحه {{ pagination.page }} از {{ pagination.pages }}</span>
+    <footer class="p-4 md:px-6 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
+      <span class="text-xs text-slate-500">صفحه {{ pagination.page }} از {{ pagination.pages }}</span>
       <div class="flex gap-2">
-        <a href="{{ url_for('main.dashboard', page=pagination.prev_num) if pagination.has_prev else '#' }}" 
-           class="p-2 px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-bold {% if not pagination.has_prev %}opacity-50 cursor-not-allowed{% else %}hover:bg-white dark:hover:bg-gray-800{% endif %} transition-all">
-           <i class="fas fa-chevron-right ml-2 text-xs"></i> قبلی
-        </a>
-        <a href="{{ url_for('main.dashboard', page=pagination.next_num) if pagination.has_next else '#' }}" 
-           class="p-2 px-4 rounded-lg bg-indigo-600 text-white text-sm font-bold {% if not pagination.has_next %}opacity-50 cursor-not-allowed{% else %}hover:bg-indigo-700 shadow-md shadow-indigo-200 dark:shadow-none{% endif %} transition-all">
-           بعدی <i class="fas fa-chevron-left mr-2 text-xs"></i>
-        </a>
+        {% if pagination.has_prev %}<a href="{{ url_for('main.dashboard', page=pagination.prev_num, q=search_term, status=status_filter) }}" class="rounded-lg border px-4 py-2 text-sm font-bold no-underline">قبلی</a>{% endif %}
+        {% if pagination.has_next %}<a href="{{ url_for('main.dashboard', page=pagination.next_num, q=search_term, status=status_filter) }}" class="rounded-lg bg-brand-600 text-white px-4 py-2 text-sm font-bold no-underline">بعدی</a>{% endif %}
       </div>
-    </div>
+    </footer>
     {% endif %}
   </section>
-</main>
-
+  <p class="text-center text-[11px] text-slate-400">شاخص‌ها بر اساس پروژه‌هایی است که حساب شما مجاز به مشاهده آن‌هاست.</p>
+</div>
 <script>
-    document.getElementById('current-date').innerText = new Date().toLocaleDateString('fa-IR', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    });
+(function () {
+  var el = document.getElementById('current-date');
+  if (el) el.textContent = new Date().toLocaleDateString('fa-IR', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+})();
 </script>
-
 {% endblock %}
