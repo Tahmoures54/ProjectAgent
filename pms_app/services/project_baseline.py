@@ -39,6 +39,10 @@ def create_draft_baseline(
         version=int(latest_version or 0) + 1,
         status="draft",
         effective_from=effective_from,
+        baseline_start_date=project.baseline_start_date,
+        baseline_finish_date=project.baseline_finish_date,
+        budget_at_completion=None,
+        currency=project.base_currency,
         source=(source or "").strip()[:80] or None,
         notes=(notes or "").strip() or None,
         created_by_id=user_id,
@@ -52,6 +56,12 @@ def create_draft_baseline(
         .filter(Contract.project_id == project.id)
         .order_by(Contract.id.asc(), ContractItem.sort_order.asc(), ContractItem.id.asc())
         .all()
+    )
+    known_bac = [item.bac for item in items if item.bac is not None]
+    baseline.budget_at_completion = (
+        project.total_budget if project.total_budget is not None
+        else sum(known_bac, start=__import__("decimal").Decimal("0")) if known_bac
+        else None
     )
     for item in items:
         baseline.items.append(
