@@ -675,7 +675,7 @@ def generate_s_curve(
                 original_amount=None,
                 actual_progress_percentage=getattr(live, "actual_progress_percentage", 0) if live else 0,
                 actual_cost=_ledger_actual_cost(live, project, as_of) if live else None,
-                company_id=getattr(project, "company_id", None),
+                company_id=getattr(live, "company_id", None) if live else None,
                 baseline_start_date=snapshot.baseline_start_date,
                 baseline_end_date=snapshot.baseline_end_date,
                 actual_start_date=getattr(live, "actual_start_date", None) if live else None,
