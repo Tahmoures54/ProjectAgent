@@ -10,6 +10,8 @@
 ) %}
 
 {% set evm = evm or {} %}
+{% set baseline_complete = evm.get('baseline_complete', true) %}
+{% set ac_complete = evm.get('ac_complete', evm.get('ac') is not none) %}
 {% set scurve = scurve or {'labels': [], 'pv': [], 'ev': [], 'ac': []} %}
 
 <div class="min-h-screen bg-slate-50 dark:bg-gray-900 py-8 px-4 sm:px-6 lg:px-8 transition-colors duration-300" dir="rtl">
@@ -85,17 +87,17 @@
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
                 <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">BAC</p>
-                <p class="text-lg font-black text-gray-800 dark:text-white">{{ "{:,.0f}".format(evm.bac or 0) }}</p>
+                <p class="text-lg font-black text-gray-800 dark:text-white">{{ "{:,.0f}".format(evm.bac) if baseline_complete and evm.bac is not none else "—" }}</p>
                 <p class="text-[10px] text-gray-400 mt-1">بودجه کل</p>
             </div>
             <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
                 <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">EV</p>
-                <p class="text-lg font-black text-indigo-600 dark:text-indigo-400">{{ "{:,.0f}".format(evm.ev or 0) }}</p>
+                <p class="text-lg font-black text-indigo-600 dark:text-indigo-400">{{ "{:,.0f}".format(evm.ev) if baseline_complete and evm.ev is not none else "—" }}</p>
                 <p class="text-[10px] text-gray-400 mt-1">ارزش کسب‌شده</p>
             </div>
             <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
                 <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">AC</p>
-                <p class="text-lg font-black text-rose-600 dark:text-rose-400">{{ "{:,.0f}".format(evm.ac or 0) }}</p>
+                <p class="text-lg font-black text-rose-600 dark:text-rose-400">{{ "{:,.0f}".format(evm.ac) if ac_complete and evm.ac is not none else "—" }}</p>
                 <p class="text-[10px] text-gray-400 mt-1">هزینه واقعی</p>
             </div>
             <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
@@ -110,10 +112,23 @@
             </div>
             <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
                 <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">پیشرفت</p>
-                <p class="text-lg font-black text-indigo-600">{{ "%.1f"|format(evm.percent_complete or 0) }}%</p>
+                <p class="text-lg font-black text-indigo-600">{{ "%.1f"|format(evm.percent_complete) if baseline_complete and evm.percent_complete is not none else "—" }}%</p>
                 <p class="text-[10px] text-gray-400 mt-1">درصد فیزیکی</p>
             </div>
         </div>
+
+        <section class="rounded-2xl border px-5 py-4 {% if baseline_complete and evm.baseline_version %}bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/20 dark:border-emerald-900 dark:text-emerald-200{% elif baseline_complete %}bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/20 dark:border-amber-900 dark:text-amber-200{% else %}bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/20 dark:border-rose-900 dark:text-rose-200{% endif %}">
+            {% if baseline_complete and evm.baseline_version %}
+            <p class="text-sm font-bold">مبنای محاسبات: نسخه مصوب شماره {{ evm.baseline_version }}{% if evm.baseline_effective_from %} — تاریخ اثر: {{ evm.baseline_effective_from }}{% endif %}</p>
+            <p class="text-xs mt-1 opacity-80">BAC و تاریخ‌های برنامه‌ای از تصویر ثابت Baseline گرفته شده‌اند؛ پیشرفت و هزینه واقعی از داده‌های عملیاتی جاری محاسبه می‌شوند.</p>
+            {% elif baseline_complete %}
+            <p class="text-sm font-bold">مبنای محاسبات هنوز Baseline مصوب نیست.</p>
+            <p class="text-xs mt-1 opacity-80">اعداد از فیلدهای جاری پروژه و فعالیت‌ها محاسبه شده‌اند؛ برای گزارش کنترل‌شده، یک Baseline ایجاد و تصویب کنید.</p>
+            {% else %}
+            <p class="text-sm font-bold">محاسبات EVM برای این تاریخ قابل اتکا نیست.</p>
+            <p class="text-xs mt-1 opacity-80">Baseline مصوب مؤثر یا کامل در تاریخ گزارش وجود ندارد؛ مقادیر وابسته به Baseline عمداً نمایش داده نمی‌شوند.</p>
+            {% endif %}
+        </section>
 
         {% if controls and controls.phases %}
         <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -218,7 +233,7 @@
                     <ul class="space-y-2 text-sm text-indigo-100">
                         <li class="flex justify-between"><span>CPI</span><span class="font-bold text-white">{% if evm.cpi is none %}—{% elif evm.cpi >= 1 %}زیر بودجه{% else %}بالای بودجه{% endif %}</span></li>
                         <li class="flex justify-between"><span>SPI</span><span class="font-bold text-white">{% if evm.spi is none %}—{% elif evm.spi >= 1 %}جلوتر{% else %}عقب{% endif %}</span></li>
-                        <li class="flex justify-between"><span>پیشرفت</span><span class="font-bold text-white">{{ "%.1f"|format(evm.percent_complete or 0) }}%</span></li>
+                        <li class="flex justify-between"><span>پیشرفت</span><span class="font-bold text-white">{{ "%.1f"|format(evm.percent_complete) if baseline_complete and evm.percent_complete is not none else "—" }}%</span></li>
                     </ul>
                 </div>
 
