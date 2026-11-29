@@ -3,8 +3,6 @@ from __future__ import annotations
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import or_
-
 from pms_app.models.project_baseline import ProjectBaseline
 
 
