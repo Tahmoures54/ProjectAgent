@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import lazyload
 
 from pms_app.extensions import db
 from pms_app.models.contract import Contract
@@ -26,7 +27,7 @@ def create_draft_baseline(
     Callers must enforce project authorization before invoking this service.
     """
     project = db.session.execute(
-        select(Project).where(Project.id == project_id).with_for_update()
+        select(Project).options(lazyload("*")).where(Project.id == project_id).with_for_update()
     ).scalar_one_or_none()
     if project is None:
         raise LookupError("Project not found")
@@ -88,7 +89,7 @@ def create_draft_baseline(
 def approve_baseline(baseline_id: int, *, approver_id: int) -> ProjectBaseline:
     """Atomically promote a draft; retain the previously approved version."""
     baseline = db.session.execute(
-        select(ProjectBaseline).where(ProjectBaseline.id == baseline_id).with_for_update()
+        select(ProjectBaseline).options(lazyload("*")).where(ProjectBaseline.id == baseline_id).with_for_update()
     ).scalar_one_or_none()
     if baseline is None:
         raise LookupError("Baseline not found")
@@ -96,7 +97,7 @@ def approve_baseline(baseline_id: int, *, approver_id: int) -> ProjectBaseline:
         raise ValueError("Only a draft baseline can be approved")
 
     project = db.session.execute(
-        select(Project).where(Project.id == baseline.project_id).with_for_update()
+        select(Project).options(lazyload("*")).where(Project.id == baseline.project_id).with_for_update()
     ).scalar_one()
     if project.company_id != baseline.company_id:
         raise ValueError("Baseline tenant does not match its project")
