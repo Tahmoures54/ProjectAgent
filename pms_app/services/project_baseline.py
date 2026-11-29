@@ -59,12 +59,18 @@ def create_draft_baseline(
         .order_by(Contract.id.asc(), ContractItem.sort_order.asc(), ContractItem.id.asc())
         .all()
     )
-    known_bac = [item.bac for item in items if item.bac is not None]
-    baseline.budget_at_completion = (
-        project.total_budget if project.total_budget is not None
-        else sum(known_bac, start=Decimal("0")) if known_bac
-        else None
-    )
+    item_bac_values = [item.bac for item in items]
+    if project.total_budget is not None:
+        # An explicit project-level BAC is authoritative even when item-level
+        # breakdown is incomplete; the snapshot still preserves each known item BAC.
+        baseline.budget_at_completion = project.total_budget
+    elif items and all(value is not None for value in item_bac_values):
+        baseline.budget_at_completion = sum(item_bac_values, start=Decimal("0"))
+    else:
+        # A partial sum is not a valid project BAC. Keep it unknown rather than
+        # presenting an understated total as if it were complete.
+        baseline.budget_at_completion = None
+
     for item in items:
         baseline.items.append(
             ProjectBaselineItem(
