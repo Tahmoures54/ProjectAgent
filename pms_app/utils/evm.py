@@ -150,7 +150,7 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
 
     total_bac = sum((r.bac for r in results), Decimal("0"))
     total_ev = sum((r.ev for r in results), Decimal("0"))
-    ac_complete = all(r.ac_complete for r in results)
+    ac_complete = all(r.ac_complete and r.ac is not None for r in results)
     total_ac = sum(((r.ac or Decimal("0")) for r in results), Decimal("0"))
 
     # Partial PV totals are misleading: require a planned-value basis for every result.
