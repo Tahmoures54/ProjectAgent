@@ -67,6 +67,10 @@ def test_baseline_draft_snapshots_values_and_does_not_mutate_source(db_session):
 
     assert baseline.version == 1
     assert baseline.status == "draft"
+    assert baseline.baseline_start_date == date(2026, 1, 1)
+    assert baseline.baseline_finish_date == date(2026, 12, 31)
+    assert baseline.budget_at_completion == Decimal("1100")
+    assert baseline.currency == "IRR"
     assert len(baseline.items) == 1
     snapshot = baseline.items[0]
     assert snapshot.contract_item_id == item.id
