@@ -11,6 +11,8 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Sequence, Union
 
+from pms_app.services.project_baseline_resolver import resolve_project_baseline
+
 Number = Union[int, float, Decimal, None]
 
 
@@ -50,6 +52,10 @@ class EVMResult:
     tcpi: Optional[Decimal] = None
     # False means one or more cost records are unknown, not zero.
     ac_complete: bool = True
+    baseline_complete: bool = True
+    baseline_version: Optional[int] = None
+    baseline_effective_from: Optional[date] = None
+    baseline_basis: str = "current_operational_fields"
 
     def as_dict(self) -> dict:
         def fmt(v: Optional[Decimal]):
@@ -58,12 +64,12 @@ class EVMResult:
             return float(_q(v))
 
         return {
-            "bac": fmt(self.bac),
-            "ev": fmt(self.ev),
+            "bac": fmt(self.bac) if self.baseline_complete else None,
+            "ev": fmt(self.ev) if self.baseline_complete else None,
             "ac": fmt(self.ac),
             "ac_complete": self.ac_complete,
-            "pv": fmt(self.pv),
-            "percent_complete": float(_q(self.percent_complete, "0.01")),
+            "pv": fmt(self.pv) if self.baseline_complete else None,
+            "percent_complete": float(_q(self.percent_complete, "0.01")) if self.baseline_complete else None,
             "cv": fmt(self.cv),
             "sv": fmt(self.sv),
             "cpi": float(_q(self.cpi, "0.0001")) if self.cpi is not None else None,
@@ -71,7 +77,11 @@ class EVMResult:
             "eac": fmt(self.eac),
             "etc": fmt(self.etc),
             "vac": fmt(self.vac),
-            "tcpi": float(_q(self.tcpi, "0.0001")) if self.tcpi is not None else None,
+            "tcpi": float(_q(self.tcpi, "0.0001")) if self.tcpi is not None and self.baseline_complete else None,
+            "baseline_complete": self.baseline_complete,
+            "baseline_version": self.baseline_version,
+            "baseline_effective_from": self.baseline_effective_from.isoformat() if self.baseline_effective_from else None,
+            "baseline_basis": self.baseline_basis,
         }
 
 
@@ -229,13 +239,74 @@ def contract_evm(contract, as_of: Optional[date] = None) -> EVMResult:
 
 
 def project_evm(project, as_of: Optional[date] = None) -> EVMResult:
-    # Aggregate actual work items directly. Empty contracts carry no EVM basis
-    # and must not make an otherwise complete project PV appear incomplete.
-    results = []
+    """Calculate project EVM from the effective approved snapshot when available.
+
+    Operational progress and actual cost remain live; BAC and schedule dates are
+    frozen in the selected baseline. Without an approved snapshot, legacy live
+    fields remain available but are explicitly labelled as an unapproved basis.
+    """
+    report_date = as_of or getattr(project, "data_date", None)
+    baseline = resolve_project_baseline(project, as_of=report_date)
+    live_items = {}
     for contract in getattr(project, "contracts", []):
         for item in getattr(contract, "items", []) or []:
-            results.append(item_evm(item, as_of=as_of))
-    return aggregate_evm(results)
+            item_id = getattr(item, "id", None)
+            if item_id is not None:
+                live_items[item_id] = item
+
+    if baseline is None:
+        results = [item_evm(item, as_of=report_date) for item in live_items.values()]
+        result = aggregate_evm(results)
+        result.baseline_basis = "unapproved_current_fields"
+        return result
+
+    snapshot_items = list(getattr(baseline, "items", []) or [])
+    known_bac = [getattr(row, "bac", None) for row in snapshot_items]
+    budget = getattr(baseline, "budget_at_completion", None)
+    complete = bool(snapshot_items) and budget is not None and all(value is not None for value in known_bac)
+    if not complete:
+        result = aggregate_evm([])
+        result.baseline_complete = False
+        result.baseline_basis = "approved_snapshot_incomplete"
+        result.baseline_version = baseline.version
+        result.baseline_effective_from = baseline.effective_from
+        return result
+
+    item_total = sum((_d(value) for value in known_bac), Decimal("0"))
+    project_budget = _d(budget)
+    scale = project_budget / item_total if item_total > 0 else Decimal("1")
+    results = []
+    for snapshot in snapshot_items:
+        live = live_items.get(snapshot.contract_item_id)
+        if live is None:
+            # A deleted/unlinked WBS item cannot contribute current physical EV.
+            # Keep its BAC in the denominator with zero progress and unknown AC.
+            results.append(calculate_item_evm(
+                bac=_d(snapshot.bac) * scale,
+                progress_percent=0,
+                actual_cost=None,
+                baseline_start=snapshot.baseline_start_date,
+                baseline_end=snapshot.baseline_end_date,
+                as_of=report_date,
+            ))
+            continue
+        results.append(calculate_item_evm(
+            bac=_d(snapshot.bac) * scale,
+            progress_percent=live.actual_progress_percentage,
+            actual_cost=live.actual_cost,
+            planned_progress_percent=None,
+            baseline_start=snapshot.baseline_start_date,
+            baseline_end=snapshot.baseline_end_date,
+            as_of=report_date,
+            weight=live.weight_factor,
+        ))
+
+    result = aggregate_evm(results)
+    result.bac = project_budget
+    result.baseline_version = baseline.version
+    result.baseline_effective_from = baseline.effective_from
+    result.baseline_basis = "approved_snapshot_linear_pv"
+    return result
 
 
 @dataclass
