@@ -42,6 +42,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
             "stripe_webhook_events",
             "project_baselines",
             "project_baseline_items",
+            "actual_cost_entries",
         }.issubset(tables)
 
         user_columns = {column["name"] for column in inspector.get_columns("users")}
@@ -62,7 +63,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261129_project_baselines"
+        assert revision == "20261129_actual_cost_ledger"
     finally:
         engine.dispose()
 
