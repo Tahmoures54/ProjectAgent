@@ -118,7 +118,12 @@ def _protect_approved_baseline(mapper, connection, target):
     }
     # The only permitted mutation to an approved baseline is its one-way
     # transition to superseded when a replacement is approved.
-    if target.status == "superseded" and changed.issubset({"status", "updated_at"}):
+    if (
+        target.status == "superseded"
+        and state.attrs.status.history.deleted
+        and state.attrs.status.history.deleted[0] == "approved"
+        and changed.issubset({"status", "updated_at"})
+    ):
         return
     if (
         state.attrs.status.history.deleted
