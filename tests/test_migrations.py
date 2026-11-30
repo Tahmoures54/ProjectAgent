@@ -66,7 +66,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261130_schedule_dependencies"
+        assert revision == "20261130_baseline_schedule_deps"
     finally:
         engine.dispose()
 
@@ -114,6 +114,7 @@ def test_postgresql_fresh_database_upgrades_to_head():
                 "project_baseline_items",
                 "actual_cost_entries",
                 "schedule_dependencies",
+                "project_baseline_dependencies",
             }.issubset(tables)
             with engine.connect() as connection:
                 revision = connection.execute(
