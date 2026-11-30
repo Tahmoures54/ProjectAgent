@@ -92,6 +92,7 @@ jobs:
           # before the new baseline/cost/schedule migrations are applied.
           with app.app_context():
               for table in (
+                  "project_baseline_dependencies",
                   "schedule_dependencies",
                   "actual_cost_entries",
                   "project_baseline_items",
@@ -111,6 +112,7 @@ jobs:
               "project_baseline_items",
               "actual_cost_entries",
               "schedule_dependencies",
+              "project_baseline_dependencies",
           }
           with app.app_context():
               existing = set(inspect(db.engine).get_table_names())
