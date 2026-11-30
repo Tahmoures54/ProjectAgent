@@ -48,6 +48,16 @@ def normalize_database_url(url: str | None) -> str | None:
 
 
 def resolve_database_url() -> str | None:
+    # Preview deployments must never fall back to production credentials.
+    # A dedicated preview database is opt-in; absent one, the app fails closed
+    # through SERVERLESS_DB_MISSING rather than sharing customer data.
+    if (os.getenv("VERCEL_ENV") or "").strip().lower() == "preview":
+        for key in ("PREVIEW_DATABASE_URL", "PREVIEW_POSTGRES_URL"):
+            value = os.getenv(key)
+            if value and value.strip():
+                return normalize_database_url(value)
+        return None
+
     for key in ("DATABASE_URL", "POSTGRES_URL", "SQLALCHEMY_DATABASE_URI"):
         value = os.getenv(key)
         if value and value.strip():
