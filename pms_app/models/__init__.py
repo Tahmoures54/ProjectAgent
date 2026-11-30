@@ -10,7 +10,7 @@ from .company import Company  # noqa: F401
 from .project_membership import ProjectMembership  # noqa: F401
 from .project import Project  # noqa: F401
 from .schedule_dependency import ScheduleDependency  # noqa: F401
-from .project_baseline import ProjectBaseline, ProjectBaselineItem  # noqa: F401
+from .project_baseline import ProjectBaseline, ProjectBaselineItem, ProjectBaselineDependency  # noqa: F401
 from .actual_cost import ActualCostEntry  # noqa: F401
 from .user import User  # noqa: F401
 from .contract import Contract  # noqa: F401
