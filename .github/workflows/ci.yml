@@ -71,6 +71,15 @@ jobs:
           SECRET_KEY: "ci-test-secret-not-for-production"
           DATABASE_URL: "postgresql+psycopg2://postgres:postgres@localhost:5432/pms_test"
         run: |
+          python - <<'PY'
+          from app import app
+          from pms_app.extensions import db
+
+          with app.app_context():
+              dialect = db.engine.dialect.name
+          if dialect != "postgresql":
+              raise SystemExit(f"Expected PostgreSQL migration target, got: {dialect}")
+          PY
           # Simulate an existing installation at the pre-baseline merge revision,
           # then verify the complete forward upgrade to the latest head.
           flask --app app db upgrade d4e5f6a7b8c9
