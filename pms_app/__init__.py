@@ -264,7 +264,11 @@ def _register_health_check(app: Flask) -> None:
                 code = 503
             else:
                 status["schema"] = "ok"
-                code = 200
+                if status.get("migration_state") != "versioned" and not app.config.get("TESTING"):
+                    status["status"] = "degraded"
+                    code = 503
+                else:
+                    code = 200
         except Exception as exc:
             status["status"] = "degraded"
             status["database"] = "error"
