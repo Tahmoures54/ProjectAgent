@@ -39,7 +39,7 @@ def create_draft_cost_entry(*, company_id: int, project_id: int, contract_item_i
             Contract.project_id == int(project_id),
             Project.company_id == int(company_id),
         )
-        .with_for_update()
+        .with_for_update(of=ContractItem)
         .first()
     )
     if item is None:
@@ -64,7 +64,7 @@ def create_draft_cost_entry(*, company_id: int, project_id: int, contract_item_i
 def post_cost_entry(entry_id: int, *, company_id: int, posted_by_id: Optional[int] = None) -> ActualCostEntry:
     entry = (
         ActualCostEntry.query.filter_by(id=int(entry_id), company_id=int(company_id))
-        .with_for_update().populate_existing().first()
+        .with_for_update(of=ActualCostEntry).populate_existing().first()
     )
     if entry is None:
         raise LookupError("سند هزینه پیدا نشد.")
