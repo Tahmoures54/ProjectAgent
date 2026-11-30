@@ -13,7 +13,7 @@ def _company_admin(session, company_id):
     user.set_password("test-password")
     role = Role.query.filter_by(name="owner").first()
     if role is None:
-        role = Role(name="owner", title="Test Owner", permissions=["projects.read", "projects.write"])
+        role = Role(name="owner", title="Test Owner", permissions="projects.read,projects.write")
         session.add(role)
         session.flush()
     user.roles = [role]
