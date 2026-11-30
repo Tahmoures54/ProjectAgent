@@ -9,6 +9,7 @@ from wtforms import (
     DecimalField,
     SubmitField,
     HiddenField,
+    IntegerField,
 )
 from wtforms.validators import DataRequired, Optional, Length, NumberRange
 
@@ -135,3 +136,25 @@ class ScheduleItemQuickForm(FlaskForm):
         validators=[Optional()],
     )
     submit = SubmitField("بروزرسانی")
+
+
+
+class ScheduleDependencyForm(FlaskForm):
+    predecessor_item_id = SelectField(
+        "فعالیت پیش‌نیاز",
+        coerce=int,
+        validators=[DataRequired()],
+        choices=[],
+    )
+    successor_item_id = SelectField(
+        "فعالیت پس‌نیاز",
+        coerce=int,
+        validators=[DataRequired()],
+        choices=[],
+    )
+    lag_days = IntegerField(
+        "وقفه / هم‌پوشانی (روز)",
+        default=0,
+        validators=[Optional(), NumberRange(min=-3650, max=3650)],
+    )
+    submit = SubmitField("ثبت رابطه")
