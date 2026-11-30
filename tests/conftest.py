@@ -45,7 +45,12 @@ def app(tmp_path_factory: pytest.TempPathFactory):
 
     with app.app_context():
         db.session.remove()
-        db.drop_all()
+        if postgres_test_url:
+            # The CI PostgreSQL service is disposable. Avoid SQLAlchemy's
+            # dependency sorter here: companies/users have a deliberate FK cycle.
+            db.engine.dispose()
+        else:
+            db.drop_all()
     if original_database_url is None:
         os.environ.pop("DATABASE_URL", None)
     else:
