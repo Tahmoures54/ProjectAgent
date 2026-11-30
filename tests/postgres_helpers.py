@@ -19,7 +19,7 @@ def isolated_postgres_schema(base_url: str):
         base = make_url(base_url)
         query = dict(base.query)
         query["options"] = f"-csearch_path={schema}"
-        isolated_url = str(base.set(query=query))
+        isolated_url = base.set(query=query).render_as_string(hide_password=False)
         yield isolated_url
     finally:
         try:
