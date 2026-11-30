@@ -228,11 +228,27 @@ def _register_health_check(app: Flask) -> None:
         status = {"status": "ok", "app": app.config.get("APP_NAME", "Project Agent")}
         try:
             from pms_app.extensions import db
-            from sqlalchemy import text
+            from sqlalchemy import inspect, text
 
             db.session.execute(text("SELECT 1"))
             status["database"] = "ok"
-            code = 200
+
+            # A successful SELECT 1 proves connectivity, not schema readiness.
+            # Compare ORM metadata with actual tables so deployments that missed
+            # an Alembic migration fail readiness instead of serving broken pages.
+            existing_tables = set(inspect(db.engine).get_table_names())
+            expected_tables = set(db.metadata.tables.keys())
+            missing_tables = sorted(expected_tables - existing_tables)
+            if missing_tables:
+                status["status"] = "degraded"
+                status["schema"] = "incomplete"
+                status["missing_tables"] = missing_tables[:25]
+                if len(missing_tables) > 25:
+                    status["missing_tables_truncated"] = len(missing_tables) - 25
+                code = 503
+            else:
+                status["schema"] = "ok"
+                code = 200
         except Exception as exc:
             status["status"] = "degraded"
             status["database"] = "error"
