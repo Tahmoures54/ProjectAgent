@@ -71,9 +71,13 @@ def test_health_rejects_unversioned_production_schema(client, monkeypatch):
         "inspect",
         lambda _engine: CompleteButUnversionedInspector(),
     )
+    original_testing = client.application.config.get("TESTING")
     client.application.config["TESTING"] = False
+    try:
+        response = client.get("/health")
+    finally:
+        client.application.config["TESTING"] = original_testing
 
-    response = client.get("/health")
     assert response.status_code == 503
     data = response.get_json()
     assert data["database"] == "ok"
