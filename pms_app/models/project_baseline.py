@@ -49,6 +49,14 @@ class ProjectBaseline(db.Model):
         lazy="select",
     )
 
+    dependencies = db.relationship(
+        "ProjectBaselineDependency",
+        back_populates="baseline",
+        cascade="all, delete-orphan",
+        order_by="ProjectBaselineDependency.id.asc()",
+        lazy="select",
+    )
+
     __table_args__ = (
         db.UniqueConstraint("project_id", "version", name="uq_project_baselines_project_version"),
         db.CheckConstraint("version > 0", name="ck_project_baselines_positive_version"),
@@ -108,6 +116,87 @@ class ProjectBaselineItem(db.Model):
         return Decimal(str(self.bac)) if self.bac is not None else None
 
 
+class ProjectBaselineDependency(db.Model):
+    """Immutable snapshot of a schedule relationship inside one baseline version."""
+
+    __tablename__ = "project_baseline_dependencies"
+
+    id = db.Column(db.Integer, primary_key=True)
+    baseline_id = db.Column(
+        db.Integer,
+        db.ForeignKey("project_baselines.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    predecessor_baseline_item_id = db.Column(
+        db.Integer,
+        db.ForeignKey("project_baseline_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    successor_baseline_item_id = db.Column(
+        db.Integer,
+        db.ForeignKey("project_baseline_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    relationship_type = db.Column(db.String(2), nullable=False, default="FS", server_default="FS")
+    lag_days = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    baseline = db.relationship("ProjectBaseline", back_populates="dependencies")
+    predecessor = db.relationship(
+        "ProjectBaselineItem",
+        foreign_keys=[predecessor_baseline_item_id],
+        lazy="joined",
+    )
+    successor = db.relationship(
+        "ProjectBaselineItem",
+        foreign_keys=[successor_baseline_item_id],
+        lazy="joined",
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "predecessor_baseline_item_id <> successor_baseline_item_id",
+            name="ck_project_baseline_dependencies_not_self",
+        ),
+        db.CheckConstraint(
+            "relationship_type = 'FS'",
+            name="ck_project_baseline_dependencies_fs_only",
+        ),
+        db.CheckConstraint(
+            "lag_days BETWEEN -3650 AND 3650",
+            name="ck_project_baseline_dependencies_lag_range",
+        ),
+        db.UniqueConstraint(
+            "baseline_id",
+            "predecessor_baseline_item_id",
+            "successor_baseline_item_id",
+            name="uq_project_baseline_dependency_pair",
+        ),
+        db.Index(
+            "ix_project_baseline_dependencies_baseline_predecessor",
+            "baseline_id",
+            "predecessor_baseline_item_id",
+        ),
+        db.Index(
+            "ix_project_baseline_dependencies_baseline_successor",
+            "baseline_id",
+            "successor_baseline_item_id",
+        ),
+    )
+
+    @property
+    def predecessor_item_id(self) -> int:
+        return int(self.predecessor_baseline_item_id)
+
+    @property
+    def successor_item_id(self) -> int:
+        return int(self.successor_baseline_item_id)
+
+
+
 
 @event.listens_for(ProjectBaseline, "before_update")
 def _protect_approved_baseline(mapper, connection, target):
@@ -143,6 +232,16 @@ def _protect_approved_baseline(mapper, connection, target):
 def _protect_baseline_delete(mapper, connection, target):
     if target.status != "draft":
         raise ValueError("Approved or superseded baseline snapshots cannot be deleted")
+
+
+@event.listens_for(ProjectBaselineDependency, "before_update")
+@event.listens_for(ProjectBaselineDependency, "before_delete")
+def _protect_baseline_dependency(mapper, connection, target):
+    baseline_status = connection.execute(
+        select(ProjectBaseline.status).where(ProjectBaseline.id == target.baseline_id)
+    ).scalar_one_or_none()
+    if baseline_status != "draft":
+        raise ValueError("Dependencies in approved or superseded baselines are immutable")
 
 
 @event.listens_for(ProjectBaselineItem, "before_update")
