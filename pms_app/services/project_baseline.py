@@ -11,7 +11,9 @@ from pms_app.extensions import db
 from pms_app.models.contract import Contract
 from pms_app.models.item import ContractItem
 from pms_app.models.project import Project
-from pms_app.models.project_baseline import ProjectBaseline, ProjectBaselineItem
+from pms_app.models.project_baseline import ProjectBaseline, ProjectBaselineItem, ProjectBaselineDependency
+from pms_app.models.schedule_dependency import ScheduleDependency
+from pms_app.utils.cpm import calculate_cpm
 
 
 def create_draft_baseline(
@@ -89,6 +91,37 @@ def create_draft_baseline(
             )
         )
     db.session.flush()
+
+    # Capture the current working schedule graph into this baseline version.
+    # Future edits to working dependencies must never rewrite an approved snapshot.
+    baseline_item_by_source_id = {
+        snapshot.contract_item_id: snapshot
+        for snapshot in baseline.items
+        if snapshot.contract_item_id is not None
+    }
+    source_dependencies = (
+        db.session.query(ScheduleDependency)
+        .filter_by(project_id=project.id, company_id=project.company_id)
+        .order_by(ScheduleDependency.id.asc())
+        .all()
+    )
+    for dependency in source_dependencies:
+        predecessor = baseline_item_by_source_id.get(dependency.predecessor_item_id)
+        successor = baseline_item_by_source_id.get(dependency.successor_item_id)
+        if predecessor is None or successor is None:
+            raise ValueError(
+                "A schedule dependency references an item outside the baseline snapshot."
+            )
+        baseline.dependencies.append(
+            ProjectBaselineDependency(
+                predecessor_baseline_item_id=predecessor.id,
+                successor_baseline_item_id=successor.id,
+                relationship_type=dependency.relationship_type,
+                lag_days=dependency.lag_days,
+            )
+        )
+
+    db.session.flush()
     return baseline
 
 
@@ -114,6 +147,15 @@ def approve_baseline(baseline_id: int, *, approver_id: int) -> ProjectBaseline:
         if item.baseline_start_date and item.baseline_end_date:
             if item.baseline_end_date < item.baseline_start_date:
                 raise ValueError(f"Invalid baseline dates for item {item.item_title}")
+
+    if baseline.dependencies:
+        cpm = calculate_cpm(
+            baseline.items,
+            baseline.dependencies,
+            project_start=baseline.baseline_start_date,
+        )
+        if not cpm["ok"]:
+            raise ValueError("Baseline schedule logic is invalid: " + " ".join(cpm["errors"][:3]))
 
     active = (
         db.session.query(ProjectBaseline)
