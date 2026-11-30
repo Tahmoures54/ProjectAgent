@@ -33,6 +33,28 @@ def test_health_ok(client):
     assert data["app"] == "Project Agent"
 
 
+
+def test_health_fails_when_database_schema_is_missing_tables(client, monkeypatch):
+    import sqlalchemy
+
+    class IncompleteSchemaInspector:
+        def get_table_names(self):
+            return ["companies", "users"]
+
+    monkeypatch.setattr(
+        sqlalchemy,
+        "inspect",
+        lambda _engine: IncompleteSchemaInspector(),
+    )
+
+    response = client.get("/health")
+    assert response.status_code == 503
+    data = response.get_json()
+    assert data["status"] == "degraded"
+    assert data["database"] == "ok"
+    assert data["schema"] == "incomplete"
+    assert "project_baselines" in data["missing_tables"]
+
 def test_api_health_branding(client):
     response = client.get("/api/v1/health")
     assert response.status_code == 200
