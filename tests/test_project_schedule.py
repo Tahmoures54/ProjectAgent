@@ -1,6 +1,6 @@
 from datetime import date
 
-from pms_app.models import Company, Contract, ContractItem, Project, Role, ScheduleDependency, User
+from pms_app.models import Company, Contract, ContractItem, Project, ProjectMembership, Role, ScheduleDependency, User
 
 
 def _company_admin(session, company_id):
@@ -15,6 +15,26 @@ def _company_admin(session, company_id):
     user.roles = [role] if role else []
     session.add(user)
     session.commit()
+    return user
+
+
+def _login_project_admin(client, session, company, project):
+    user = _company_admin(session, company.id)
+    session.add(
+        ProjectMembership(
+            project_id=project.id,
+            user_id=user.id,
+            role="admin",
+            status="active",
+        )
+    )
+    session.commit()
+    response = client.post(
+        "/login",
+        data={"email": user.email, "password": "test-password"},
+        follow_redirects=False,
+    )
+    assert response.status_code in (301, 302)
     return user
 
 
@@ -73,8 +93,7 @@ def _schedule_project(session):
 
 def test_schedule_page_displays_cpm_and_dependency_form(client, db_session):
     company, project, first, second = _schedule_project(db_session)
-    user = _company_admin(db_session, company.id)
-    client.post("/login", data={"email": user.email, "password": "test-password"})
+    _login_project_admin(client, db_session, company, project)
 
     response = client.get(f"/projects/{project.id}/schedule")
     assert response.status_code == 200
@@ -87,8 +106,7 @@ def test_schedule_page_displays_cpm_and_dependency_form(client, db_session):
 
 def test_schedule_dependency_create_and_cycle_rejection(client, db_session):
     company, project, first, second = _schedule_project(db_session)
-    user = _company_admin(db_session, company.id)
-    client.post("/login", data={"email": user.email, "password": "test-password"})
+    _login_project_admin(client, db_session, company, project)
 
     response = client.post(
         f"/projects/{project.id}/schedule/dependencies/new",
@@ -119,8 +137,7 @@ def test_schedule_dependency_create_and_cycle_rejection(client, db_session):
 
 def test_schedule_dependency_rejects_self_link(client, db_session):
     company, project, first, _second = _schedule_project(db_session)
-    user = _company_admin(db_session, company.id)
-    client.post("/login", data={"email": user.email, "password": "test-password"})
+    _login_project_admin(client, db_session, company, project)
 
     response = client.post(
         f"/projects/{project.id}/schedule/dependencies/new",
