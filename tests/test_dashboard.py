@@ -53,6 +53,8 @@ def test_health_fails_when_database_schema_is_missing_tables(client, monkeypatch
     assert data["status"] == "degraded"
     assert data["database"] == "ok"
     assert data["schema"] == "incomplete"
+    assert data["migration_state"] == "unversioned"
+    assert data["alembic_revisions"] == []
     assert "project_baselines" in data["missing_tables"]
 
 def test_api_health_branding(client):
