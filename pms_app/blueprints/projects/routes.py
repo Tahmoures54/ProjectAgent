@@ -3,8 +3,6 @@ from __future__ import annotations
 from datetime import date, datetime
 from functools import wraps
 from typing import Optional
-import secrets
-import string
 
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -76,15 +74,6 @@ def current_user_can_manage_members(project: Project) -> bool:
         project_id=project.id, user_id=current_user.id, status="active"
     ).first()
     return bool(membership and membership.role in ("admin", "manager"))
-
-
-def generate_random_password(length=10):
-    alphabet = string.ascii_letters + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(length))
-
-
-def send_welcome_email(user, plain_password):
-    flash(f"ایمیل خوش‌آمدگویی به {user.email} با رمز موقت {plain_password} ارسال شد.", "info")
 
 
 def _project_members_choices(project: Project):
@@ -336,26 +325,13 @@ def project_invite(project_id: int):
         email = form.email.data.strip().lower()
         role = form.role.data or "member"
         target_user = User.query.filter_by(email=email).first()
-        created = False
-        plain_password = None
         if not target_user:
-            full_name = form.full_name.data.strip() if form.full_name.data else None
-            if not full_name:
-                flash("برای کاربر جدید، نام و نام خانوادگی الزامی است.", "warning")
-                return render_template("projects/invite.html", form=form, project=project)
-            plain_password = generate_random_password()
-            target_user = User(
-                email=email, full_name=full_name, is_active=True, company_id=project.company_id
+            flash(
+                "ایجاد حساب از مسیر دعوت تا زمان فعال‌سازی ارسال امن لینک دعوت غیرفعال است. "
+                "ابتدا سازوکار دعوت ایمیلی/پیامی را پیکربندی کنید؛ هیچ رمز موقتی در صفحه یا گزارش نمایش داده نمی‌شود.",
+                "warning",
             )
-            target_user.set_password(plain_password)
-            db.session.add(target_user)
-            try:
-                db.session.flush()
-                created = True
-            except IntegrityError:
-                db.session.rollback()
-                flash("خطا در ایجاد حساب کاربری.", "danger")
-                return render_template("projects/invite.html", form=form, project=project)
+            return render_template("projects/invite.html", form=form, project=project)
         if target_user.company_id != project.company_id:
             flash("این ایمیل قابل دعوت به این پروژه نیست.", "danger")
             return redirect(url_for("projects.project_members", project_id=project_id))
@@ -375,11 +351,7 @@ def project_invite(project_id: int):
         db.session.add(membership)
         try:
             db.session.commit()
-            if created:
-                send_welcome_email(target_user, plain_password)
-                flash(f"حساب کاربری برای {email} ایجاد و به پروژه اضافه شد.", "success")
-            else:
-                flash(f"{target_user.email} به پروژه اضافه شد.", "success")
+            flash(f"{target_user.email} به پروژه اضافه شد.", "success")
             return redirect(url_for("projects.project_members", project_id=project_id))
         except (IntegrityError, SQLAlchemyError):
             db.session.rollback()

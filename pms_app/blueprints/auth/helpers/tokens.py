@@ -24,12 +24,26 @@ def verify_reset_token(token: str, max_age_seconds: int = 3600) -> int | None:
     try:
         data = _serializer().loads(token, salt=RESET_SALT, max_age=max_age_seconds)
         return int(data.get("uid"))
-    except (SignatureExpired, BadSignature):
+    except (SignatureExpired, BadSignature, TypeError, ValueError):
         return None
 
 
 def send_reset_link(email_to: str, link: str) -> None:
-    """DEV: print link to console/log."""
-    current_app.logger.info("Password reset link for %s: %s", email_to, link)
-    if current_app.config.get("DEV_EMAIL_CONSOLE", True):
-        print(f"\n=== PASSWORD RESET LINK ===\nTO: {email_to}\nLINK: {link}\n===========================\n")
+    """Expose reset links only in an explicitly enabled local debug environment.
+
+    Production delivery must be handled by a real email/SMS provider. Never put
+    bearer reset tokens in application logs, console output, or client-visible
+    flash messages: log aggregation and shared deployment consoles are not
+    secure token-delivery channels.
+    """
+    if current_app.debug and current_app.config.get("DEV_EMAIL_CONSOLE", False):
+        print(
+            f"\n=== LOCAL DEVELOPMENT PASSWORD RESET ===\n"
+            f"TO: {email_to}\nLINK: {link}\n"
+            "=========================================\n"
+        )
+        return
+
+    current_app.logger.info(
+        "Password reset requested; token delivery is delegated to configured notification providers."
+    )
