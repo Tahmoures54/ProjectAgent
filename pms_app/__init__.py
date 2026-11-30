@@ -8,9 +8,11 @@ from pathlib import Path
 
 from flask import Flask, jsonify
 
+from pms_app.config.database import is_vercel
+
 
 def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
-    instance_path = "/tmp/instance" if os.getenv("VERCEL") == "1" else None
+    instance_path = "/tmp/instance" if is_vercel() else None
     app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
 
     try:
@@ -24,7 +26,7 @@ def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
         or env
         or os.getenv("PMS_ENV")
         or os.getenv("FLASK_ENV")
-        or ("production" if os.getenv("VERCEL") == "1" else "development")
+        or ("production" if is_vercel() else "development")
     ).strip().lower()
 
     _setup_logging(app)
@@ -74,7 +76,7 @@ def create_app(config_name: str | None = None, env: str | None = None) -> Flask:
     _register_context_processors(app)
     _ensure_debug_routes(app)
     _ensure_root_route(app)
-    app.config["DEMO_DEPLOYMENT"] = os.getenv("VERCEL") == "1" or _as_demo_flag()
+    app.config["DEMO_DEPLOYMENT"] = is_vercel() or _as_demo_flag()
 
     return app
 
@@ -149,7 +151,7 @@ def _register_missing_database_guard(app: Flask) -> None:
 def _setup_logging(app: Flask) -> None:
     app.logger.handlers.clear()
 
-    if os.getenv("VERCEL") == "1":
+    if is_vercel():
         handler = logging.StreamHandler(sys.stdout)
         handler.setLevel(logging.INFO)
         formatter = logging.Formatter(
