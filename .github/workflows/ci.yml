@@ -62,6 +62,16 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q app.py pms_app migrations scripts tests
 
+      - name: Upgrade database schema on PostgreSQL
+        env:
+          PMS_ENV: "testing"
+          SECRET_KEY: "ci-test-secret-not-for-production"
+          DATABASE_URL: "postgresql+psycopg2://postgres:postgres@localhost:5432/pms_test"
+        run: |
+          flask --app app db upgrade
+          flask --app app db current
+          flask --app app db heads
+
       - name: Run test suite
         env:
           PMS_ENV: "testing"
