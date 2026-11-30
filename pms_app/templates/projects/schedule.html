@@ -83,6 +83,7 @@
       <div class="lg:col-span-1 bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700 p-5">
         <h2 class="font-black text-gray-800 dark:text-white">تعریف رابطه پیش‌نیازی</h2>
         <p class="text-xs text-gray-500 mt-1">نسخه فعلی از رابطه پایان به شروع (FS) پشتیبانی می‌کند.</p>
+        {% if current_user.has_permission("projects.write") %}
         <form method="post" action="{{ url_for('projects.schedule_dependency_new', project_id=project.id) }}" class="mt-4 space-y-3">
           {{ dependency_form.hidden_tag() }}
           <div>
@@ -100,6 +101,9 @@
           </div>
           <button type="submit" class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 text-sm">ثبت رابطه و محاسبه مجدد</button>
         </form>
+        {% else %}
+        <p class="mt-4 text-xs text-gray-400">برای تغییر روابط زمان‌بندی، دسترسی ویرایش پروژه لازم است.</p>
+        {% endif %}
       </div>
       <div class="lg:col-span-2 bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700 p-5">
         <div class="flex items-center justify-between gap-3">
@@ -115,10 +119,12 @@
               <span class="font-bold">{{ d.successor.title if d.successor else d.successor_item_id }}</span>
               <span class="text-xs text-gray-400 mr-2">Lag: {{ d.lag_days }} روز</span>
             </div>
+            {% if current_user.has_permission("projects.write") %}
             <form method="post" action="{{ url_for('projects.schedule_dependency_delete', project_id=project.id, dependency_id=d.id) }}" onsubmit="return confirm('رابطه انتخاب‌شده حذف شود؟')">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="text-xs font-bold text-rose-600 hover:text-rose-700">حذف رابطه</button>
             </form>
+            {% endif %}
           </div>
           {% else %}
           <p class="text-sm text-gray-400 text-center py-8">هنوز رابطه‌ای ثبت نشده است. بدون رابطه نیز CPM بر اساس فعالیت‌های مستقل محاسبه می‌شود.</p>
@@ -189,7 +195,7 @@
                   {% if a.status == 'completed' %}bg-emerald-50 text-emerald-600
                   {% elif a.status == 'in_progress' %}bg-indigo-50 text-indigo-600
                   {% else %}bg-gray-100 text-gray-500{% endif %}">
-                  {{ a.status }}
+                  {{ {"open": "باز", "in_progress": "در حال انجام", "completed": "تکمیل‌شده", "on_hold": "متوقف"}.get(a.status, a.status) }}
                 </span>
               </td>
             </tr>
