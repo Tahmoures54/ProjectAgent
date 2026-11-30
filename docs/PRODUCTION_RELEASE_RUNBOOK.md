@@ -135,3 +135,51 @@ Complete this for each release:
 - Approved by / date:
 
 **Current status:** this runbook is a gate, not a production approval. Do not label a release production-ready until the evidence above is attached to the release record.
+
+
+## 10. Vercel / Neon controlled migration procedure
+
+Vercel deployments do not automatically run Alembic migrations. A successful PostgreSQL connection is not proof that the schema is current. The application readiness endpoint now compares ORM metadata with actual database tables and returns HTTP 503 when required tables are missing.
+
+For an operator-approved Vercel migration:
+
+1. Use a trusted workstation with the Vercel CLI linked to the correct team and project.
+2. Pull only the Production environment into a private local file. Never commit or print it.
+3. Prefer the direct/unpooled PostgreSQL URL for schema changes.
+4. Create an off-host custom-format backup and perform a restore drill against a separate database. Do not proceed on the strength of a dump file alone.
+5. Run the guarded migration script from a reviewed checkout.
+6. Verify the migration revision and Production `/health` response.
+
+Example operator shell (do not paste secrets into chat or tickets):
+
+```bash
+umask 077
+mkdir -p backups
+vercel env pull .env.production.local --environment=production
+set -a
+. ./.env.production.local
+set +a
+
+# Prefer the direct connection for DDL; never print this variable.
+DIRECT_DATABASE_URL="${DATABASE_URL_UNPOOLED:-${POSTGRES_URL_NON_POOLING:-${DATABASE_URL:-}}}"
+test -n "$DIRECT_DATABASE_URL"
+export DATABASE_URL="$DIRECT_DATABASE_URL"
+
+# Create the backup, store it off-host, and complete a restore drill first.
+pg_dump --format=custom "$DATABASE_URL" > "backups/project-agent-production-$(date -u +%Y%m%dT%H%M%SZ).dump"
+pg_restore --list "backups/$(ls -1t backups | head -n 1)" >/dev/null
+
+# The migration CLI requires a strong Flask signing key during app creation.
+# This temporary process-only key is not written to Vercel or to the database.
+export SECRET_KEY="$(openssl rand -hex 32)"
+export PMS_ENV=production
+export PMS_BACKUP_VERIFIED=1
+
+./scripts/run_production_migrations.sh
+```
+
+After migration, check the Production health endpoint. It must return HTTP 200 with `database=ok` and `schema=ok`. Then run authenticated smoke tests for baseline creation/approval, EPC controls, actual-cost posting/reversal, daily-report approval, and tenant isolation.
+
+**Audit snapshot — 2026-11-30:** the connected Vercel PostgreSQL database returned `database=ok` but `schema=incomplete`. The readiness check identified missing tables `project_baselines`, `project_baseline_items`, `actual_cost_entries`, `daily_report_progress`, `action_item_history`, and `stripe_webhook_events`. This is a release blocker until the controlled migration is completed and the health endpoint reports `schema=ok`.
+
+Do not run this procedure against Preview. Preview must use a separate `PREVIEW_DATABASE_URL` / `PREVIEW_POSTGRES_URL`; the application fails closed if no dedicated Preview database is configured.
