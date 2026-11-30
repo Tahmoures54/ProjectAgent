@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from pms_app import create_app
+from pms_app.config.database import is_vercel
 
 
 # ────────────────────────────────────────────────
@@ -37,7 +38,7 @@ def get_logs_directory() -> Path:
     custom_dir = os.getenv("PMS_LOG_DIR", "").strip()
     if custom_dir:
         path = Path(custom_dir).resolve()
-    elif os.getenv("VERCEL") == "1":
+    elif is_vercel():
         # Serverless deployment filesystems are read-only; /tmp is ephemeral.
         return Path("/tmp/project-agent/logs")
     else:
@@ -49,7 +50,7 @@ def get_logs_directory() -> Path:
 
 def configure_app_logging(app) -> None:
     """Add rotating file handler locally; use platform stdout logs on Vercel."""
-    if os.getenv("VERCEL") == "1":
+    if is_vercel():
         app.logger.info("File logging disabled on Vercel serverless; use platform runtime logs.")
         return
 
