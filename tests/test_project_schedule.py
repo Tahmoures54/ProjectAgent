@@ -5,7 +5,7 @@ from pms_app.models import Company, Contract, ContractItem, Project, Role, Sched
 
 def _company_admin(session, company_id):
     user = User(
-        email="schedule-admin@example.test",
+        email=f"schedule-admin-{company_id}@example.test",
         full_name="Schedule Admin",
         is_active=True,
         company_id=company_id,
