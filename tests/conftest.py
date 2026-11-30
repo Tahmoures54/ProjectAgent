@@ -22,11 +22,13 @@ def app(tmp_path_factory: pytest.TempPathFactory):
     """Build an isolated test app; use PostgreSQL when CI explicitly provides it."""
     postgres_test_url = (os.getenv("POSTGRES_TEST_URL") or "").strip()
 
+    original_database_url = os.environ.get("DATABASE_URL")
+    if postgres_test_url:
+        # Set the URL before app creation so every extension and engine is
+        # initialized against PostgreSQL from the outset.
+        os.environ["DATABASE_URL"] = postgres_test_url
     app = create_app(config_name="testing")
     if postgres_test_url:
-        # CI supplies a disposable PostgreSQL service. Exercise the same database
-        # engine used in production instead of silently falling back to SQLite.
-        app.config["SQLALCHEMY_DATABASE_URI"] = postgres_test_url
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
     else:
         tmp_dir = tmp_path_factory.mktemp("pms_tests")
@@ -44,6 +46,10 @@ def app(tmp_path_factory: pytest.TempPathFactory):
     with app.app_context():
         db.session.remove()
         db.drop_all()
+    if original_database_url is None:
+        os.environ.pop("DATABASE_URL", None)
+    else:
+        os.environ["DATABASE_URL"] = original_database_url
 
 
 @pytest.fixture()
