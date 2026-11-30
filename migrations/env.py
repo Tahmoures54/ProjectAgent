@@ -49,12 +49,13 @@ def _configure_database_url() -> None:
         # A RuntimeError from the explicit serverless guard must not be hidden.
         if "Refusing to run migrations" in str(exc):
             raise
-        url = None
+        # Direct Alembic API usage (e.g. isolated migration tests) may supply
+        # its own URL through Config; preserve that explicit target.
+        url = config.get_main_option("sqlalchemy.url")
     except Exception:
-        url = None
+        url = config.get_main_option("sqlalchemy.url")
 
     if not url:
-        # Non-Flask/Alembic invocations may still provide an explicit URL.
         from pms_app.config.database import resolve_database_url
 
         url = resolve_database_url()
