@@ -510,7 +510,7 @@ def schedule_dependency_new(project_id: int):
 
     from pms_app.utils.cpm import calculate_cpm
 
-    candidate_dependencies = dependencies = (
+    candidate_dependencies = (
         ScheduleDependency.query
         .filter_by(project_id=project.id, company_id=project.company_id)
         .all()
