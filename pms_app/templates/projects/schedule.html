@@ -138,7 +138,8 @@
               <th class="px-4 py-3">پایان (خورشیدی)</th>
               <th class="px-4 py-3">مدت (روز)</th>
               <th class="px-4 py-3">پیشرفت</th>
-              <th class="px-4 py-3">پیش‌بینی CPM (ES / EF)</th>\n              <th class="px-4 py-3">شناوری کل</th>\n              <th class="px-4 py-3">مسیر بحرانی</th>\n              <th class="px-4 py-3">وضعیت</th>
+              <th class="px-4 py-3">پیش‌بینی CPM (ES / EF)</th>\n              <th class="px-4 py-3">دیرترین تاریخ (LS / LF)</th>
+              <th class="px-4 py-3">شناوری کل</th>\n              <th class="px-4 py-3">مسیر بحرانی</th>\n              <th class="px-4 py-3">وضعیت</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
@@ -160,7 +161,7 @@
               <td class="px-4 py-3 font-mono text-xs" title="{{ a.baseline_end_date or '' }}">
                 {{ a.baseline_end_date|jalali if a.baseline_end_date else '—' }}
               </td>
-              <td class="px-4 py-3">{{ a.duration_days() or '—' }}</td>
+              <td class="px-4 py-3">{{ calc.duration_days if calc else (a.duration_days() or '—') }}</td>
               <td class="px-4 py-3 min-w-[140px]">
                 {% set pct = (a.actual_progress_percentage or 0)|float %}
                 <div class="flex items-center gap-2">
@@ -173,6 +174,9 @@
               </td>
               <td class="px-4 py-3 text-xs font-mono whitespace-nowrap">
                 {% if calc %}{{ calc.early_start|jalali }} / {{ calc.early_finish|jalali }}{% else %}—{% endif %}
+              </td>
+              <td class="px-4 py-3 text-xs font-mono whitespace-nowrap">
+                {% if calc %}{{ calc.late_start|jalali }} / {{ calc.late_finish|jalali }}{% else %}—{% endif %}
               </td>
               <td class="px-4 py-3 text-xs font-bold {% if calc and calc.critical %}text-rose-600{% else %}text-gray-600 dark:text-gray-300{% endif %}">
                 {% if calc %}{{ calc.total_float_days }} روز{% else %}—{% endif %}
@@ -191,7 +195,7 @@
             </tr>
             {% else %}
             <tr>
-              <td colspan="10" class="px-6 py-12 text-center text-gray-400">
+              <td colspan="11" class="px-6 py-12 text-center text-gray-400">
                 هنوز فعالیت زمان‌بندی‌شده‌ای ثبت نشده است.
               </td>
             </tr>
