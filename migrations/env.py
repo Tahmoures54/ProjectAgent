@@ -32,6 +32,43 @@ import pms_app.models  # noqa: F401, E402
 # Provide MetaData object for Alembic autogenerate
 target_metadata = getattr(db, "metadata", None)
 
+
+def _configure_database_url() -> None:
+    """Use the active Flask-SQLAlchemy URL, never a stale alembic.ini default."""
+    try:
+        from flask import current_app
+
+        if current_app.config.get("SERVERLESS_DB_MISSING"):
+            raise RuntimeError(
+                "Refusing to run migrations: Vercel PostgreSQL connection is not configured."
+            )
+        # Flask-SQLAlchemy has already applied the same URL normalization and
+        # environment selection used by the running application.
+        url = db.engine.url.render_as_string(hide_password=False)
+    except RuntimeError as exc:
+        # A RuntimeError from the explicit serverless guard must not be hidden.
+        if "Refusing to run migrations" in str(exc):
+            raise
+        url = None
+    except Exception:
+        url = None
+
+    if not url:
+        # Non-Flask/Alembic invocations may still provide an explicit URL.
+        from pms_app.config.database import resolve_database_url
+
+        url = resolve_database_url()
+    if not url:
+        raise RuntimeError(
+            "No database URL available for Alembic. Configure DATABASE_URL or POSTGRES_URL."
+        )
+
+    # ConfigParser treats '%' as interpolation syntax; escape URL-encoded values.
+    config.set_main_option("sqlalchemy.url", str(url).replace("%", "%%"))
+
+
+_configure_database_url()
+
 if target_metadata is None:
     raise RuntimeError(
         "env.py: target_metadata is None. "
