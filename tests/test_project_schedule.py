@@ -5,12 +5,12 @@ from pms_app.models import Company, Contract, ContractItem, Project, ProjectMemb
 
 def _company_admin(session, company_id):
     user = User(
-        email=f"schedule-admin-{company_id}@example.test",
+        email=f"schedule-admin-{company_id}@example.com",
         full_name="Schedule Admin",
         is_active=True,
         company_id=company_id,
     )
-    user.set_password("test-password")
+    user.set_password("pass1234")
     role = Role.query.filter_by(name="owner").first()
     if role is None:
         role = Role(name="owner", title="Test Owner", permissions="projects.read,projects.write")
@@ -35,10 +35,10 @@ def _login_project_admin(client, session, company, project):
     session.commit()
     response = client.post(
         "/login",
-        data={"email": user.email, "password": "test-password"},
+        data={"email": user.email, "password": "pass1234"},
         follow_redirects=False,
     )
-    assert response.status_code in (301, 302)
+    assert response.status_code in (301, 302), response.get_data(as_text=True)[:1200]
     return user
 
 
