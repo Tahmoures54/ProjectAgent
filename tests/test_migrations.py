@@ -6,6 +6,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from tests.postgres_helpers import isolated_postgres_schema
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = ROOT / "migrations" / "alembic.ini"
@@ -43,6 +45,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
             "project_baselines",
             "project_baseline_items",
             "actual_cost_entries",
+            "schedule_dependencies",
         }.issubset(tables)
 
         user_columns = {column["name"] for column in inspector.get_columns("users")}
@@ -63,7 +66,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261129_actual_cost_ledger"
+        assert revision == "20261130_schedule_dependencies"
     finally:
         engine.dispose()
 
@@ -90,25 +93,32 @@ def test_unversioned_legacy_database_fails_closed(tmp_path):
 
 @pytest.mark.skipif(not os.getenv("POSTGRES_TEST_URL"), reason="PostgreSQL CI service is not configured")
 def test_postgresql_fresh_database_upgrades_to_head():
-    database_url = os.environ["POSTGRES_TEST_URL"]
-    engine = create_engine(database_url)
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-            connection.execute(text("CREATE SCHEMA public"))
-    finally:
-        engine.dispose()
-    config = _alembic_config(database_url)
+    base_url = os.environ["POSTGRES_TEST_URL"]
+    with isolated_postgres_schema(base_url) as database_url:
+        config = _alembic_config(database_url)
+        command.upgrade(config, "head")
 
-    command.upgrade(config, "head")
-
-    engine = create_engine(database_url)
-    try:
-        inspector = inspect(engine)
-        tables = set(inspector.get_table_names())
-        assert {"users", "companies", "projects", "daily_reports", "daily_report_progress", "action_item_history", "stripe_webhook_events", "project_baselines", "project_baseline_items", "actual_cost_entries"}.issubset(tables)
-        with engine.connect() as connection:
-            revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261129_actual_cost_ledger"
-    finally:
-        engine.dispose()
+        engine = create_engine(database_url)
+        try:
+            inspector = inspect(engine)
+            tables = set(inspector.get_table_names())
+            assert {
+                "users",
+                "companies",
+                "projects",
+                "daily_reports",
+                "daily_report_progress",
+                "action_item_history",
+                "stripe_webhook_events",
+                "project_baselines",
+                "project_baseline_items",
+                "actual_cost_entries",
+                "schedule_dependencies",
+            }.issubset(tables)
+            with engine.connect() as connection:
+                revision = connection.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).scalar_one()
+            assert revision == "20261130_schedule_dependencies"
+        finally:
+            engine.dispose()
