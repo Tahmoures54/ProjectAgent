@@ -24,7 +24,7 @@ def apply_review_decision(report: DailyReport, *, user_id: int, action: str, com
 
 def review_daily_report_locked(report_id: int, *, user_id: int, action: str, comment: Optional[str] = None, apply_progress: bool = False, allow) -> DailyReport:
     """Lock, authorize and decide a report in one transaction."""
-    locked = (DailyReport.query.filter(DailyReport.id == int(report_id)).with_for_update().populate_existing().first())
+    locked = (DailyReport.query.filter(DailyReport.id == int(report_id)).with_for_update(of=DailyReport).populate_existing().first())
     if locked is None: raise LookupError("report not found")
     if not allow(locked): raise PermissionError("report review denied")
     apply_review_decision(locked, user_id=user_id, action=action, comment=comment, apply_progress=apply_progress)
@@ -33,7 +33,7 @@ def review_daily_report_locked(report_id: int, *, user_id: int, action: str, com
 
 def apply_approved_progress_locked(report_id: int, *, allow) -> DailyReport:
     """Lock the report, authorize, then apply progress once. Caller commits."""
-    locked = (DailyReport.query.filter(DailyReport.id == int(report_id)).with_for_update().first())
+    locked = (DailyReport.query.filter(DailyReport.id == int(report_id)).with_for_update(of=DailyReport).first())
     if locked is None: raise LookupError("report not found")
     if not allow(locked): raise PermissionError("report progress denied")
     locked.apply_approved_progress()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from pms_app.models import ActionItem, Company, Concern, DailyReport, DailyReportProgress, Project, Role, User
+from pms_app.models import ActionItem, Company, Concern, Contract, ContractItem, DailyReport, DailyReportProgress, Project, Role, User
 from pms_app.models.project_membership import ProjectMembership
 
 
@@ -234,10 +234,28 @@ def test_control_alert_action_idor_is_blocked_across_companies(client, db_sessio
         status="draft", work_performed="A",
     )
     db_session.add(report_a)
+    contract_a = Contract(
+        company_id=company_a.id,
+        project_id=project_a.id,
+        contract_number="IDOR-A-1",
+        contract_title="Company A contract",
+        contract_type="EPC",
+        pricing_model="lumpsum",
+        currency="IRR",
+    )
+    db_session.add(contract_a)
+    db_session.flush()
+    item_a = ContractItem(
+        company_id=company_a.id,
+        contract_id=contract_a.id,
+        title="Company A confidential work item",
+        wbs_code="A-001",
+    )
+    db_session.add(item_a)
     db_session.flush()
     row_a = DailyReportProgress(
         report_id=report_a.id, company_id=company_a.id, project_id=project_a.id,
-        contract_item_id=999999, location="A", structure_tag="TAG-A",
+        contract_item_id=item_a.id, location="A", structure_tag="TAG-A",
         progress_percent=10, quantity_done=1,
     )
     db_session.add(row_a)

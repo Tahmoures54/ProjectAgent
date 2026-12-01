@@ -72,6 +72,8 @@ def upgrade() -> None:
             sa.Column("bac", sa.Numeric(18, 2), nullable=True),
             sa.Column("baseline_start_date", sa.Date(), nullable=True),
             sa.Column("baseline_end_date", sa.Date(), nullable=True),
+            sa.Column("estimated_duration", sa.Numeric(18, 4), nullable=True),
+            sa.Column("is_milestone", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("planned_progress_curve", sa.JSON(), nullable=True),
             sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("created_at", sa.DateTime(), nullable=False),
@@ -90,6 +92,23 @@ def upgrade() -> None:
             "project_baseline_items",
             ["baseline_id", "sort_order"],
         )
+
+
+    # Keep the migration safe for databases where the baseline tables were
+    # created by an earlier partial rollout before schedule metadata existed.
+    inspector = sa.inspect(bind)
+    if inspector.has_table("project_baseline_items"):
+        existing_columns = {column["name"] for column in inspector.get_columns("project_baseline_items")}
+        if "estimated_duration" not in existing_columns:
+            op.add_column(
+                "project_baseline_items",
+                sa.Column("estimated_duration", sa.Numeric(18, 4), nullable=True),
+            )
+        if "is_milestone" not in existing_columns:
+            op.add_column(
+                "project_baseline_items",
+                sa.Column("is_milestone", sa.Boolean(), nullable=False, server_default=sa.false()),
+            )
 
 
 def downgrade() -> None:

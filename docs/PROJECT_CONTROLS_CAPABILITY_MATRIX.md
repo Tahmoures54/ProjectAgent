@@ -42,3 +42,6 @@ This matrix separates implemented foundations from capabilities that still requi
 4. Add formal change, risk, document-control and HSE/quality workflows.
 5. Add resource planning and commissioning / handover dossiers.
 6. Run end-to-end EPC UAT with a realistic anonymized project dataset before enabling customer onboarding.
+
+
+**CPM v1 control boundary:** schedule dependencies are currently editable project records and are not yet captured in the immutable approved-baseline snapshot. Treat CPM output as planning analysis, not as a contractual baseline or claims reference, until dependency graph versioning and approval are implemented.

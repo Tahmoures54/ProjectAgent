@@ -443,7 +443,7 @@ def progress_traceability():
         query = query.filter(DailyReportProgress.id.in_(matching_ids)) if matching_ids else query.filter(db.text("1=0"))
 
     # KPI summary uses the exact same access-control and filters as the table.
-    summary_row = query.with_entities(
+    summary_row = query.order_by(None).with_entities(
         func.count(DailyReportProgress.id),
         func.count(func.distinct(DailyReportProgress.contract_item_id)),
         func.count(func.distinct(DailyReportProgress.structure_tag)),
@@ -460,14 +460,14 @@ def progress_traceability():
         "total_quantity": summary_row[5],
     }
     location_summary = (
-        query.with_entities(DailyReportProgress.location, func.count(DailyReportProgress.id).label("records"))
+        query.order_by(None).with_entities(DailyReportProgress.location, func.count(DailyReportProgress.id).label("records"))
         .filter(DailyReportProgress.location.isnot(None), DailyReportProgress.location != "")
         .group_by(DailyReportProgress.location)
         .order_by(func.count(DailyReportProgress.id).desc(), DailyReportProgress.location.asc())
         .limit(8).all()
     )
     tag_summary = (
-        query.with_entities(DailyReportProgress.structure_tag, func.count(DailyReportProgress.id).label("records"))
+        query.order_by(None).with_entities(DailyReportProgress.structure_tag, func.count(DailyReportProgress.id).label("records"))
         .filter(DailyReportProgress.structure_tag.isnot(None), DailyReportProgress.structure_tag != "")
         .group_by(DailyReportProgress.structure_tag)
         .order_by(func.count(DailyReportProgress.id).desc(), DailyReportProgress.structure_tag.asc())

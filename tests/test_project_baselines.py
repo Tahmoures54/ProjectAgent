@@ -8,6 +8,7 @@ from pms_app.models.contract import Contract
 from pms_app.models.item import ContractItem
 from pms_app.models.project import Project
 from pms_app.models.project_baseline import ProjectBaseline
+from pms_app.models.schedule_dependency import ScheduleDependency
 from pms_app.models.user import User
 from pms_app.services.project_baseline import approve_baseline, create_draft_baseline
 
@@ -78,6 +79,84 @@ def test_baseline_draft_snapshots_values_and_does_not_mutate_source(db_session):
     assert snapshot.wbs_code == "1.1"
     assert snapshot.planned_progress_curve is None
     assert item.adjusted_amount == Decimal("1100")
+
+
+
+def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
+    project, user, first_item = _project_with_items(db_session, "BASELINE_CPM")
+    second_item = ContractItem(
+        company_id=project.company_id,
+        contract_id=first_item.contract_id,
+        title="Mechanical installation",
+        wbs_code="1.2",
+        original_amount=Decimal("500"),
+        adjusted_amount=Decimal("500"),
+        estimated_duration=Decimal("90"),
+        sort_order=2,
+    )
+    milestone = ContractItem(
+        company_id=project.company_id,
+        contract_id=first_item.contract_id,
+        title="Mechanical completion",
+        wbs_code="1.3",
+        is_milestone=True,
+        sort_order=3,
+    )
+    db_session.add_all([second_item, milestone])
+    db_session.flush()
+    dependencies = [
+        ScheduleDependency(
+            company_id=project.company_id,
+            project_id=project.id,
+            predecessor_item_id=first_item.id,
+            successor_item_id=second_item.id,
+            relationship_type="FS",
+            lag_days=0,
+            created_by_id=user.id,
+        ),
+        ScheduleDependency(
+            company_id=project.company_id,
+            project_id=project.id,
+            predecessor_item_id=second_item.id,
+            successor_item_id=milestone.id,
+            relationship_type="FS",
+            lag_days=0,
+            created_by_id=user.id,
+        ),
+    ]
+    db_session.add_all(dependencies)
+    db_session.commit()
+
+    baseline = create_draft_baseline(project.id, user_id=user.id)
+    db_session.commit()
+
+    assert len(baseline.dependencies) == 2
+    snapshot = baseline.dependencies[0]
+    source_to_snapshot = {
+        item.contract_item_id: item.id for item in baseline.items
+    }
+    assert snapshot.predecessor_baseline_item_id == source_to_snapshot[first_item.id]
+    assert snapshot.successor_baseline_item_id == source_to_snapshot[second_item.id]
+    assert snapshot.relationship_type == "FS"
+    assert snapshot.lag_days == 0
+
+    baseline_items_by_source_id = {
+        item.contract_item_id: item for item in baseline.items
+    }
+    duration_snapshot = baseline_items_by_source_id[second_item.id]
+    milestone_snapshot = baseline_items_by_source_id[milestone.id]
+    assert duration_snapshot.estimated_duration == Decimal("90")
+    assert duration_snapshot.is_milestone is False
+    assert milestone_snapshot.estimated_duration is None
+    assert milestone_snapshot.is_milestone is True
+
+    approve_baseline(baseline.id, approver_id=user.id)
+    db_session.commit()
+
+    snapshot.lag_days = 3
+    with pytest.raises(ValueError, match="immutable"):
+        db_session.flush()
+    db_session.rollback()
 
 
 def test_baseline_budget_is_unknown_when_any_item_bac_is_missing(db_session):

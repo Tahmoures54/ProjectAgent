@@ -14,6 +14,7 @@ from pms_app.models.project import Project
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.models.user import User
 from pms_app.models.action_item import ActionItem
+from pms_app.models.schedule_dependency import ScheduleDependency
 from pms_app.models.item import ContractItem
 from pms_app.utils.entitlements import can_create
 from pms_app.utils.evm import project_evm, project_s_curve
@@ -24,7 +25,7 @@ from pms_app.utils.access import (
     scope_projects_query,
 )
 from . import bp
-from .forms import ProjectForm, InviteToProjectForm, ActionItemForm
+from .forms import ProjectForm, InviteToProjectForm, ActionItemForm, ScheduleDependencyForm
 
 
 def _reject_inactive_users():
@@ -407,15 +408,41 @@ def project_remove_member(project_id: int, membership_id: int):
     return redirect(url_for("projects.project_members", project_id=project_id))
 
 
+def _project_schedule_items(project: Project) -> list[ContractItem]:
+    items = [
+        item
+        for contract in project.contracts
+        for item in contract.items
+        if int(item.company_id or 0) == int(project.company_id or 0)
+    ]
+    return sorted(items, key=lambda item: (item.baseline_start_date or date.max, item.title or ""))
+
+
+def _schedule_dependency_form(project: Project) -> ScheduleDependencyForm:
+    form = ScheduleDependencyForm()
+    choices = [
+        (item.id, f"{item.wbs_code or item.activity_id or item.id} — {item.title[:70]}")
+        for item in _project_schedule_items(project)
+    ]
+    form.predecessor_item_id.choices = choices
+    form.successor_item_id.choices = choices
+    return form
+
+
 @bp.route("/projects/<int:project_id>/schedule")
 @require_permission("projects.read")
 def schedule(project_id: int):
     project = get_project_or_403(project_id)
-    activities = []
-    for contract in project.contracts:
-        for item in contract.items:
-            activities.append(item)
-    activities.sort(key=lambda x: (x.baseline_start_date or date.max, x.title or ""))
+    activities = _project_schedule_items(project)
+    dependencies = (
+        ScheduleDependency.query
+        .filter_by(project_id=project.id, company_id=project.company_id)
+        .order_by(ScheduleDependency.id.asc())
+        .all()
+    )
+    from pms_app.utils.cpm import calculate_cpm
+
+    cpm = calculate_cpm(activities, dependencies, project_start=project.start_date)
     progresses = [float(a.actual_progress_percentage or 0) for a in activities]
     avg_progress = sum(progresses) / len(progresses) if progresses else 0
     completed_count = sum(1 for p in progresses if p >= 100)
@@ -434,7 +461,99 @@ def schedule(project_id: int):
         avg_progress=avg_progress,
         completed_count=completed_count,
         delayed_count=delayed_count,
+        dependencies=dependencies,
+        dependency_form=_schedule_dependency_form(project),
+        cpm=cpm,
     )
+
+
+@bp.route("/projects/<int:project_id>/schedule/dependencies/new", methods=["POST"])
+@require_permission("projects.write")
+def schedule_dependency_new(project_id: int):
+    project = get_project_or_403(project_id)
+    form = _schedule_dependency_form(project)
+    if not form.validate_on_submit():
+        flash("اطلاعات رابطه فعالیت‌ها معتبر نیست.", "warning")
+        return redirect(url_for("projects.schedule", project_id=project.id))
+
+    items = _project_schedule_items(project)
+    item_ids = {item.id for item in items}
+    predecessor_id = int(form.predecessor_item_id.data)
+    successor_id = int(form.successor_item_id.data)
+    if predecessor_id == successor_id:
+        flash("یک فعالیت نمی‌تواند پیش‌نیاز خودش باشد.", "danger")
+        return redirect(url_for("projects.schedule", project_id=project.id))
+    if predecessor_id not in item_ids or successor_id not in item_ids:
+        abort(404)
+
+    dependency = ScheduleDependency(
+        company_id=project.company_id,
+        project_id=project.id,
+        predecessor_item_id=predecessor_id,
+        successor_item_id=successor_id,
+        relationship_type="FS",
+        lag_days=int(form.lag_days.data or 0),
+        created_by_id=current_user.id,
+    )
+    existing = (
+        ScheduleDependency.query
+        .filter_by(
+            project_id=project.id,
+            predecessor_item_id=predecessor_id,
+            successor_item_id=successor_id,
+        )
+        .first()
+    )
+    if existing:
+        flash("این رابطه قبلاً ثبت شده است.", "info")
+        return redirect(url_for("projects.schedule", project_id=project.id))
+
+    from pms_app.utils.cpm import calculate_cpm
+
+    candidate_dependencies = (
+        ScheduleDependency.query
+        .filter_by(project_id=project.id, company_id=project.company_id)
+        .all()
+    )
+    validation = calculate_cpm(
+        items,
+        [*candidate_dependencies, dependency],
+        project_start=project.start_date,
+    )
+    if not validation["ok"]:
+        flash("رابطه ثبت نشد: " + " ".join(validation["errors"][:2]), "danger")
+        return redirect(url_for("projects.schedule", project_id=project.id))
+
+    db.session.add(dependency)
+    try:
+        db.session.commit()
+        flash("رابطه پیش‌نیازی با موفقیت ثبت شد و مسیر بحرانی محاسبه گردید.", "success")
+    except IntegrityError:
+        db.session.rollback()
+        flash("این رابطه تکراری است یا با محدودیت‌های برنامه سازگار نیست.", "warning")
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("خطای پایگاه داده هنگام ثبت رابطه فعالیت‌ها.", "danger")
+    return redirect(url_for("projects.schedule", project_id=project.id))
+
+
+@bp.route("/projects/<int:project_id>/schedule/dependencies/<int:dependency_id>/delete", methods=["POST"])
+@require_permission("projects.write")
+def schedule_dependency_delete(project_id: int, dependency_id: int):
+    project = get_project_or_403(project_id)
+    dependency = ScheduleDependency.query.filter_by(
+        id=dependency_id,
+        project_id=project.id,
+        company_id=project.company_id,
+    ).first_or_404()
+    db.session.delete(dependency)
+    try:
+        db.session.commit()
+        flash("رابطه پیش‌نیازی حذف شد.", "info")
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash("خطا در حذف رابطه پیش‌نیازی.", "danger")
+    return redirect(url_for("projects.schedule", project_id=project.id))
 
 
 @bp.route("/projects/<int:project_id>/actions")
