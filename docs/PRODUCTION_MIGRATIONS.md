@@ -42,9 +42,21 @@ that a legacy schema is current.
 For a legacy database:
 
 1. Take a verified backup and test restoration.
-2. Inspect the live schema and compare every table/column/index with the
+2. Run the read-only ORM table/column comparison from a controlled environment
+   using the production database URL:
+
+   ```bash
+   PMS_ENV=production PMS_AUTO_CREATE_DB=0 AUTO_DB_UPGRADE=0 \\
+     python scripts/audit_production_schema.py
+   ```
+
+   The report never prints credentials or business rows and never mutates the
+   database. It compares tables, columns, type affinity/size, and nullability.
+   It explicitly does **not** certify indexes, constraints, triggers,
+   extensions, defaults, or data integrity; those still require review.
+3. Inspect the live schema and compare every table/column/index with the
    application models and all revisions in `migrations/versions`.
-3. If and only if the schema is already equivalent to the schema represented
+4. If and only if the schema is already equivalent to the schema represented
    by the baseline, adopt it with:
 
    ```bash
