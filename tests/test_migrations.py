@@ -70,7 +70,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261201_baseline_schedule_metadata"
+        assert revision == "20261201_baseline_sched_meta"
     finally:
         engine.dispose()
 
@@ -126,6 +126,6 @@ def test_postgresql_fresh_database_upgrades_to_head():
                 revision = connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one()
-            assert revision == "20261201_baseline_schedule_metadata"
+            assert revision == "20261201_baseline_sched_meta"
         finally:
             engine.dispose()
