@@ -178,7 +178,7 @@ export PMS_BACKUP_VERIFIED=1
 ./scripts/run_production_migrations.sh
 ```
 
-After migration, check the Production health endpoint. It must return HTTP 200 with `database=ok` and `schema=ok`. Then run authenticated smoke tests for baseline creation/approval, EPC controls, actual-cost posting/reversal, daily-report approval, and tenant isolation.
+After migration, check the Production health endpoint. It must return HTTP 200 with `database=ok`, `schema=ok`, and `migration_state=versioned` with exactly one Alembic revision. Then run authenticated smoke tests for baseline creation/approval, EPC controls, actual-cost posting/reversal, daily-report approval, and tenant isolation.
 
 **Audit snapshot — 2026-11-30:** the connected Vercel PostgreSQL database returned `database=ok` but `schema=incomplete`. The readiness check identified missing tables `project_baselines`, `project_baseline_items`, `actual_cost_entries`, `daily_report_progress`, `action_item_history`, and `stripe_webhook_events`. This is a release blocker until the controlled migration is completed and the health endpoint reports `schema=ok`.
 

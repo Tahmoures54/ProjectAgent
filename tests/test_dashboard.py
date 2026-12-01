@@ -53,7 +53,37 @@ def test_health_fails_when_database_schema_is_missing_tables(client, monkeypatch
     assert data["status"] == "degraded"
     assert data["database"] == "ok"
     assert data["schema"] == "incomplete"
+    assert data["migration_state"] == "unversioned"
+    assert data["alembic_revisions"] == []
     assert "project_baselines" in data["missing_tables"]
+
+
+def test_health_rejects_unversioned_production_schema(client, monkeypatch):
+    import sqlalchemy
+    from pms_app.extensions import db
+
+    class CompleteButUnversionedInspector:
+        def get_table_names(self):
+            return list(db.metadata.tables.keys())
+
+    monkeypatch.setattr(
+        sqlalchemy,
+        "inspect",
+        lambda _engine: CompleteButUnversionedInspector(),
+    )
+    original_testing = client.application.config.get("TESTING")
+    client.application.config["TESTING"] = False
+    try:
+        response = client.get("/health")
+    finally:
+        client.application.config["TESTING"] = original_testing
+
+    assert response.status_code == 503
+    data = response.get_json()
+    assert data["database"] == "ok"
+    assert data["schema"] == "ok"
+    assert data["migration_state"] == "unversioned"
+    assert data["status"] == "degraded"
 
 def test_api_health_branding(client):
     response = client.get("/api/v1/health")

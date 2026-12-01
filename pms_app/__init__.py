@@ -239,6 +239,20 @@ def _register_health_check(app: Flask) -> None:
             # Compare ORM metadata with actual tables so deployments that missed
             # an Alembic migration fail readiness instead of serving broken pages.
             existing_tables = set(inspect(db.engine).get_table_names())
+            if "alembic_version" in existing_tables:
+                revisions = db.session.execute(
+                    text("SELECT version_num FROM alembic_version ORDER BY version_num")
+                ).scalars().all()
+                status["alembic_revisions"] = revisions
+                status["migration_state"] = (
+                    "versioned" if len(revisions) == 1
+                    else "multiple_heads" if len(revisions) > 1
+                    else "unversioned"
+                )
+            else:
+                status["alembic_revisions"] = []
+                status["migration_state"] = "unversioned"
+
             expected_tables = set(db.metadata.tables.keys())
             missing_tables = sorted(expected_tables - existing_tables)
             if missing_tables:
@@ -250,7 +264,11 @@ def _register_health_check(app: Flask) -> None:
                 code = 503
             else:
                 status["schema"] = "ok"
-                code = 200
+                if status.get("migration_state") != "versioned" and not app.config.get("TESTING"):
+                    status["status"] = "degraded"
+                    code = 503
+                else:
+                    code = 200
         except Exception as exc:
             status["status"] = "degraded"
             status["database"] = "error"
