@@ -85,6 +85,8 @@ def create_draft_baseline(
                 bac=item.bac,
                 baseline_start_date=item.baseline_start_date,
                 baseline_end_date=item.baseline_end_date,
+                estimated_duration=item.estimated_duration,
+                is_milestone=bool(item.is_milestone),
                 # Do not fabricate a time-phased profile from a single data-date %
                 planned_progress_curve=None,
                 sort_order=item.sort_order or 0,
