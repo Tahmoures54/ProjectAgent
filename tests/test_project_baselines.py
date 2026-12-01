@@ -91,28 +91,46 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
         wbs_code="1.2",
         original_amount=Decimal("500"),
         adjusted_amount=Decimal("500"),
-        baseline_start_date=date(2026, 7, 1),
-        baseline_end_date=date(2026, 9, 30),
+        estimated_duration=Decimal("90"),
         sort_order=2,
     )
-    db_session.add(second_item)
-    db_session.flush()
-    dependency = ScheduleDependency(
+    milestone = ContractItem(
         company_id=project.company_id,
-        project_id=project.id,
-        predecessor_item_id=first_item.id,
-        successor_item_id=second_item.id,
-        relationship_type="FS",
-        lag_days=0,
-        created_by_id=user.id,
+        contract_id=first_item.contract_id,
+        title="Mechanical completion",
+        wbs_code="1.3",
+        is_milestone=True,
+        sort_order=3,
     )
-    db_session.add(dependency)
+    db_session.add_all([second_item, milestone])
+    db_session.flush()
+    dependencies = [
+        ScheduleDependency(
+            company_id=project.company_id,
+            project_id=project.id,
+            predecessor_item_id=first_item.id,
+            successor_item_id=second_item.id,
+            relationship_type="FS",
+            lag_days=0,
+            created_by_id=user.id,
+        ),
+        ScheduleDependency(
+            company_id=project.company_id,
+            project_id=project.id,
+            predecessor_item_id=second_item.id,
+            successor_item_id=milestone.id,
+            relationship_type="FS",
+            lag_days=0,
+            created_by_id=user.id,
+        ),
+    ]
+    db_session.add_all(dependencies)
     db_session.commit()
 
     baseline = create_draft_baseline(project.id, user_id=user.id)
     db_session.commit()
 
-    assert len(baseline.dependencies) == 1
+    assert len(baseline.dependencies) == 2
     snapshot = baseline.dependencies[0]
     source_to_snapshot = {
         item.contract_item_id: item.id for item in baseline.items
@@ -121,6 +139,16 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
     assert snapshot.successor_baseline_item_id == source_to_snapshot[second_item.id]
     assert snapshot.relationship_type == "FS"
     assert snapshot.lag_days == 0
+
+    baseline_items_by_source_id = {
+        item.contract_item_id: item for item in baseline.items
+    }
+    duration_snapshot = baseline_items_by_source_id[second_item.id]
+    milestone_snapshot = baseline_items_by_source_id[milestone.id]
+    assert duration_snapshot.estimated_duration == Decimal("90")
+    assert duration_snapshot.is_milestone is False
+    assert milestone_snapshot.estimated_duration is None
+    assert milestone_snapshot.is_milestone is True
 
     approve_baseline(baseline.id, approver_id=user.id)
     db_session.commit()
