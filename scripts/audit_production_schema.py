@@ -110,9 +110,11 @@ def build_schema_report(engine: Any, metadata: Any) -> dict[str, Any]:
 
 
 def main() -> int:
-    os.environ.setdefault("PMS_ENV", "production")
-    os.environ.setdefault("PMS_AUTO_CREATE_DB", "0")
-    os.environ.setdefault("AUTO_DB_UPGRADE", "0")
+    # Force production-safe settings even if an inherited shell environment
+    # accidentally enables development schema bootstrap or auto-upgrades.
+    os.environ["PMS_ENV"] = "production"
+    os.environ["PMS_AUTO_CREATE_DB"] = "0"
+    os.environ["AUTO_DB_UPGRADE"] = "0"
 
     try:
         from pms_app import create_app
@@ -120,6 +122,8 @@ def main() -> int:
 
         app = create_app(config_name="production")
         with app.app_context():
+            if db.engine.dialect.name != "postgresql":
+                raise RuntimeError("Production schema audit requires PostgreSQL.")
             report = build_schema_report(db.engine, db.metadata)
     except Exception as exc:
         # Do not print exception strings that may contain connection details.
