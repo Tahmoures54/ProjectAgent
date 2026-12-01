@@ -93,6 +93,8 @@ class ProjectBaselineItem(db.Model):
     bac = db.Column(db.Numeric(18, 2), nullable=True)
     baseline_start_date = db.Column(db.Date, nullable=True)
     baseline_end_date = db.Column(db.Date, nullable=True)
+    estimated_duration = db.Column(db.Numeric(18, 4), nullable=True)
+    is_milestone = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     planned_progress_curve = db.Column(db.JSON, nullable=True)
     sort_order = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
