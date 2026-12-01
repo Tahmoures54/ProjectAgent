@@ -49,6 +49,9 @@ def test_fresh_database_upgrades_to_head(tmp_path):
             "project_baseline_dependencies",
         }.issubset(tables)
 
+        baseline_item_columns = {column["name"] for column in inspector.get_columns("project_baseline_items")}
+        assert {"estimated_duration", "is_milestone"}.issubset(baseline_item_columns)
+
         user_columns = {column["name"] for column in inspector.get_columns("users")}
         assert {"two_fa_enabled", "two_fa_secret", "two_fa_backup_hashes"}.issubset(user_columns)
 
@@ -67,7 +70,7 @@ def test_fresh_database_upgrades_to_head(tmp_path):
 
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261130_baseline_schedule_deps"
+        assert revision == "20261201_baseline_schedule_metadata"
     finally:
         engine.dispose()
 
@@ -117,10 +120,12 @@ def test_postgresql_fresh_database_upgrades_to_head():
                 "schedule_dependencies",
                 "project_baseline_dependencies",
             }.issubset(tables)
+            baseline_item_columns = {column["name"] for column in inspector.get_columns("project_baseline_items")}
+            assert {"estimated_duration", "is_milestone"}.issubset(baseline_item_columns)
             with engine.connect() as connection:
                 revision = connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one()
-            assert revision == "20261130_baseline_schedule_deps"
+            assert revision == "20261201_baseline_schedule_metadata"
         finally:
             engine.dispose()
