@@ -72,6 +72,8 @@ def upgrade() -> None:
             sa.Column("bac", sa.Numeric(18, 2), nullable=True),
             sa.Column("baseline_start_date", sa.Date(), nullable=True),
             sa.Column("baseline_end_date", sa.Date(), nullable=True),
+            sa.Column("estimated_duration", sa.Numeric(18, 4), nullable=True),
+            sa.Column("is_milestone", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("planned_progress_curve", sa.JSON(), nullable=True),
             sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("created_at", sa.DateTime(), nullable=False),
