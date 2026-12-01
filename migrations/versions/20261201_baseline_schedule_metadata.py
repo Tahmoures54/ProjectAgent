@@ -1,12 +1,12 @@
 """Preserve CPM duration and milestone metadata in baseline snapshots.
 
-Revision ID: 20261201_baseline_schedule_metadata
+Revision ID: 20261201_baseline_sched_meta
 Revises: 20261130_baseline_schedule_deps
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261201_baseline_schedule_metadata"
+revision = "20261201_baseline_sched_meta"
 down_revision = "20261130_baseline_schedule_deps"
 branch_labels = None
 depends_on = None
