@@ -83,7 +83,6 @@ def test_baseline_draft_snapshots_values_and_does_not_mutate_source(db_session):
 
 
 def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
-    print("CPM-BASELINE: setup", flush=True)
     project, user, first_item = _project_with_items(db_session, "BASELINE_CPM")
     second_item = ContractItem(
         company_id=project.company_id,
@@ -109,12 +108,9 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
     )
     db_session.add(dependency)
     db_session.commit()
-    print("CPM-BASELINE: source dependency committed", flush=True)
 
     baseline = create_draft_baseline(project.id, user_id=user.id)
-    print("CPM-BASELINE: draft created", flush=True)
     db_session.commit()
-    print("CPM-BASELINE: draft committed", flush=True)
 
     assert len(baseline.dependencies) == 1
     snapshot = baseline.dependencies[0]
@@ -126,17 +122,12 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
     assert snapshot.relationship_type == "FS"
     assert snapshot.lag_days == 0
 
-    print("CPM-BASELINE: approving", flush=True)
     approve_baseline(baseline.id, approver_id=user.id)
-    print("CPM-BASELINE: approved in session", flush=True)
     db_session.commit()
-    print("CPM-BASELINE: approval committed", flush=True)
 
     snapshot.lag_days = 3
-    print("CPM-BASELINE: attempting frozen edit", flush=True)
     with pytest.raises(ValueError, match="immutable"):
         db_session.flush()
-    print("CPM-BASELINE: frozen edit rejected", flush=True)
     db_session.rollback()
 
 
