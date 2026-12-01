@@ -129,4 +129,4 @@ jobs:
           SECRET_KEY: "ci-test-secret-not-for-production"
           DATABASE_URL: "sqlite:///:memory:"
           POSTGRES_TEST_URL: "postgresql+psycopg2://postgres:postgres@localhost:5432/pms_test"
-        run: timeout 120s python -m pytest -vv
+        run: timeout 120s python -m pytest -vv -s
