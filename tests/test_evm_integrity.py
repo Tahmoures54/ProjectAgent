@@ -123,3 +123,28 @@ def test_s_curve_accepts_valid_item_baselines_without_project_baseline():
     curve = generate_s_curve(project, jalali_labels=False)
     assert curve.baseline_valid is True
     assert any(v is not None and v > 0 for v in curve.pv)
+
+
+def test_single_day_baseline_planned_value_is_step_function():
+    scheduled_day = date(2026, 6, 15)
+
+    before = calculate_item_evm(
+        bac=100,
+        progress_percent=0,
+        actual_cost=0,
+        baseline_start=scheduled_day,
+        baseline_end=scheduled_day,
+        as_of=date(2026, 6, 14),
+    )
+    on_day = calculate_item_evm(
+        bac=100,
+        progress_percent=0,
+        actual_cost=0,
+        baseline_start=scheduled_day,
+        baseline_end=scheduled_day,
+        as_of=scheduled_day,
+    )
+
+    assert before.pv == Decimal("0.00")
+    assert on_day.pv == Decimal("100.00")
+    assert on_day.spi == Decimal("0.0000")
