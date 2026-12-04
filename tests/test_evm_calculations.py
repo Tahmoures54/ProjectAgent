@@ -528,3 +528,36 @@ def test_item_outside_approved_baseline_is_not_calculated_from_live_fields(monke
     assert result.baseline_basis == "item_not_in_approved_baseline"
     assert result.as_dict()["bac"] is None
     assert result.as_dict()["ev"] is None
+
+
+def test_s_curve_accepts_single_day_project_and_item_baseline():
+    from pms_app.utils.evm import generate_s_curve
+
+    scheduled_day = date(2026, 6, 15)
+    item = SimpleNamespace(
+        id=91,
+        bac=Decimal("100"),
+        adjusted_amount=Decimal("100"),
+        original_amount=Decimal("100"),
+        actual_progress_percentage=Decimal("50"),
+        actual_cost=Decimal("20"),
+        baseline_start_date=scheduled_day,
+        baseline_end_date=scheduled_day,
+        actual_start_date=scheduled_day,
+    )
+    project = SimpleNamespace(
+        contracts=[SimpleNamespace(items=[item])],
+        start_date=scheduled_day,
+        finish_date=scheduled_day,
+        baseline_start_date=scheduled_day,
+        baseline_finish_date=scheduled_day,
+        data_date=scheduled_day,
+    )
+
+    curve = generate_s_curve(project, as_of=scheduled_day, jalali_labels=False)
+    point = curve.dates.index(scheduled_day.isoformat())
+
+    assert curve.baseline_valid is True
+    assert curve.pv[point] == 100.0
+    assert curve.ev[point] == 50.0
+    assert curve.ac[point] == 20.0
