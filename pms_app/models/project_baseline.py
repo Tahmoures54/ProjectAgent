@@ -164,8 +164,8 @@ class ProjectBaselineDependency(db.Model):
             name="ck_project_baseline_dependencies_not_self",
         ),
         db.CheckConstraint(
-            "relationship_type = 'FS'",
-            name="ck_project_baseline_dependencies_fs_only",
+            "relationship_type IN ('FS', 'SS', 'FF', 'SF')",
+            name="ck_project_baseline_dependencies_relationship_type",
         ),
         db.CheckConstraint(
             "lag_days BETWEEN -3650 AND 3650",
