@@ -10,7 +10,7 @@ def utcnow() -> datetime:
 
 
 class ScheduleDependency(db.Model):
-    """Project-scoped Finish-to-Start dependency between two WBS activities."""
+    """Project-scoped FS/SS/FF/SF dependency between two WBS activities."""
 
     __tablename__ = "schedule_dependencies"
 
@@ -66,8 +66,8 @@ class ScheduleDependency(db.Model):
             name="ck_schedule_dependencies_not_self",
         ),
         db.CheckConstraint(
-            "relationship_type = 'FS'",
-            name="ck_schedule_dependencies_fs_only",
+            "relationship_type IN ('FS', 'SS', 'FF', 'SF')",
+            name="ck_schedule_dependencies_relationship_type",
         ),
         db.CheckConstraint(
             "lag_days BETWEEN -3650 AND 3650",

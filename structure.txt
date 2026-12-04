@@ -40,7 +40,7 @@ pms_app/models/
   item.py                WBS / contract items
   project.py             Projects
   project_baseline.py    Versioned project baselines
-  schedule_dependency.py CPM dependency records (FS-only in current model)
+  schedule_dependency.py CPM dependency records (FS/SS/FF/SF; calendar-day engine)
   user.py, role.py       Identity and authorization entities
   subscription.py, plan.py, stripe_webhook_event.py
                          Billing and subscription records
@@ -81,5 +81,5 @@ Important operational boundaries
 - Current production schema audit documentation records an unversioned,
   incomplete database state. Treat this as a release blocker until re-audited
   and reconciled with a verified backup and restore drill.
-- CPM currently supports FS dependencies only; do not market it as a
-  full scheduling engine or contractual claims baseline.
+- CPM supports FS/SS/FF/SF dependencies with signed integer lag on calendar
+  days; working calendars and contractual schedule certification remain out of scope.

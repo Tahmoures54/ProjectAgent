@@ -82,7 +82,7 @@
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-1 bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700 p-5">
         <h2 class="font-black text-gray-800 dark:text-white">تعریف رابطه پیش‌نیازی</h2>
-        <p class="text-xs text-gray-500 mt-1">نسخه فعلی از رابطه پایان به شروع (FS) پشتیبانی می‌کند.</p>
+        <p class="text-xs text-gray-500 mt-1">روابط FS، SS، FF و SF پشتیبانی می‌شوند؛ Lag مثبت انتظار و Lag منفی هم‌پوشانی است.</p>
         {% if current_user.has_permission("projects.write") %}
         <form method="post" action="{{ url_for('projects.schedule_dependency_new', project_id=project.id) }}" class="mt-4 space-y-3">
           {{ dependency_form.hidden_tag() }}
@@ -93,6 +93,10 @@
           <div>
             <label class="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">{{ dependency_form.successor_item_id.label.text }}</label>
             {{ dependency_form.successor_item_id(class="w-full rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 p-2.5 text-sm") }}
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">{{ dependency_form.relationship_type.label.text }}</label>
+            {{ dependency_form.relationship_type(class="w-full rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 p-2.5 text-sm") }}
           </div>
           <div>
             <label class="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">{{ dependency_form.lag_days.label.text }}</label>
@@ -115,7 +119,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-gray-900/60 p-3">
             <div class="min-w-0 text-sm">
               <span class="font-bold">{{ d.predecessor.title if d.predecessor else d.predecessor_item_id }}</span>
-              <span class="text-indigo-600 font-black px-2">→ FS →</span>
+              <span class="text-indigo-600 font-black px-2">→ {{ d.relationship_type }} →</span>
               <span class="font-bold">{{ d.successor.title if d.successor else d.successor_item_id }}</span>
               <span class="text-xs text-gray-400 mr-2">Lag: {{ d.lag_days }} روز</span>
             </div>
@@ -144,8 +148,11 @@
               <th class="px-4 py-3">پایان (خورشیدی)</th>
               <th class="px-4 py-3">مدت (روز)</th>
               <th class="px-4 py-3">پیشرفت</th>
-              <th class="px-4 py-3">پیش‌بینی CPM (ES / EF)</th>\n              <th class="px-4 py-3">دیرترین تاریخ (LS / LF)</th>
-              <th class="px-4 py-3">شناوری کل</th>\n              <th class="px-4 py-3">مسیر بحرانی</th>\n              <th class="px-4 py-3">وضعیت</th>
+              <th class="px-4 py-3">پیش‌بینی CPM (ES / EF)</th>
+              <th class="px-4 py-3">دیرترین تاریخ (LS / LF)</th>
+              <th class="px-4 py-3">شناوری کل</th>
+              <th class="px-4 py-3">مسیر بحرانی</th>
+              <th class="px-4 py-3">وضعیت</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-50 dark:divide-gray-700">

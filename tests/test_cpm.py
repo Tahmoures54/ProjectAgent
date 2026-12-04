@@ -1,6 +1,8 @@
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
 from pms_app.utils.cpm import calculate_cpm
 
 
@@ -66,6 +68,44 @@ def test_cpm_applies_finish_to_start_lag():
     assert result["activities"][2]["early_start"] == date(2026, 1, 5)
 
 
+@pytest.mark.parametrize(
+    ("relation", "lag", "expected_start"),
+    [
+        ("FS", 2, date(2026, 1, 5)),
+        ("SS", 2, date(2026, 1, 3)),
+        ("FF", 1, date(2026, 1, 3)),
+        ("SF", 2, date(2026, 1, 2)),
+    ],
+)
+def test_cpm_supports_all_four_relationship_types(relation, lag, expected_start):
+    items = [
+        activity(1, date(2026, 1, 1), date(2026, 1, 2)),
+        activity(2, date(2026, 1, 1), date(2026, 1, 1)),
+    ]
+    result = calculate_cpm(
+        items,
+        [dependency(1, 2, lag=lag, relation=relation)],
+        project_start=date(2026, 1, 1),
+    )
+
+    assert result["ok"] is True
+    assert result["activities"][2]["early_start"] == expected_start
+    assert result["activities"][1]["total_float_days"] == 0
+    assert result["activities"][2]["total_float_days"] == 0
+    assert result["critical_item_ids"] == [1, 2]
+
+
+def test_cpm_negative_lag_allows_overlap():
+    items = [
+        activity(1, date(2026, 1, 1), date(2026, 1, 3)),
+        activity(2, date(2026, 1, 1), date(2026, 1, 1)),
+    ]
+    result = calculate_cpm(items, [dependency(1, 2, lag=-1)], project_start=date(2026, 1, 1))
+
+    assert result["ok"] is True
+    assert result["activities"][2]["early_start"] == date(2026, 1, 3)
+
+
 def test_cpm_rejects_dependency_cycles():
     items = [
         activity(1, date(2026, 1, 1), date(2026, 1, 1)),
@@ -78,15 +118,15 @@ def test_cpm_rejects_dependency_cycles():
     assert result["cycle_item_ids"] == [1, 2]
 
 
-def test_cpm_rejects_unsupported_relationship_types():
+def test_cpm_rejects_unknown_relationship_types():
     items = [
         activity(1, date(2026, 1, 1), date(2026, 1, 1)),
         activity(2, date(2026, 1, 1), date(2026, 1, 1)),
     ]
-    result = calculate_cpm(items, [dependency(1, 2, relation="SS")])
+    result = calculate_cpm(items, [dependency(1, 2, relation="XX")])
 
     assert result["ok"] is False
-    assert "FS only" in result["errors"][0]
+    assert "FS, SS, FF and SF" in result["errors"][0]
 
 
 def test_cpm_reports_unscheduled_activities_without_fabricating_dates():
@@ -108,3 +148,14 @@ def test_cpm_rejects_finish_before_start():
 
     assert result["ok"] is False
     assert "finish before start" in result["errors"][0].lower()
+
+
+def test_cpm_rejects_lag_outside_supported_range():
+    items = [
+        activity(1, date(2026, 1, 1), date(2026, 1, 1)),
+        activity(2, date(2026, 1, 1), date(2026, 1, 1)),
+    ]
+    result = calculate_cpm(items, [dependency(1, 2, lag=3651)])
+
+    assert result["ok"] is False
+    assert "outside the supported range" in result["errors"][0]

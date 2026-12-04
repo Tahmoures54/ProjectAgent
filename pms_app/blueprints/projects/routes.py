@@ -491,7 +491,7 @@ def schedule_dependency_new(project_id: int):
         project_id=project.id,
         predecessor_item_id=predecessor_id,
         successor_item_id=successor_id,
-        relationship_type="FS",
+        relationship_type=form.relationship_type.data,
         lag_days=int(form.lag_days.data or 0),
         created_by_id=current_user.id,
     )

@@ -117,11 +117,13 @@ def test_schedule_dependency_create_and_cycle_rejection(client, db_session):
         data={
             "predecessor_item_id": str(first.id),
             "successor_item_id": str(second.id),
+            "relationship_type": "SS",
             "lag_days": "1",
         },
     )
     assert response.status_code == 302
-    assert ScheduleDependency.query.filter_by(project_id=project.id).count() == 1
+    saved_dependency = ScheduleDependency.query.filter_by(project_id=project.id).one()
+    assert saved_dependency.relationship_type == "SS"
 
     cycle_response = client.post(
         f"/projects/{project.id}/schedule/dependencies/new",
@@ -137,6 +139,7 @@ def test_schedule_dependency_create_and_cycle_rejection(client, db_session):
     page = client.get(f"/projects/{project.id}/schedule")
     assert page.status_code == 200
     assert "Engineering" in page.get_data(as_text=True)
+    assert "→ SS →" in page.get_data(as_text=True)
 
 
 def test_schedule_dependency_rejects_self_link(client, db_session):

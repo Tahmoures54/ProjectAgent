@@ -110,7 +110,7 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
             project_id=project.id,
             predecessor_item_id=first_item.id,
             successor_item_id=second_item.id,
-            relationship_type="FS",
+            relationship_type="SS",
             lag_days=0,
             created_by_id=user.id,
         ),
@@ -137,7 +137,7 @@ def test_baseline_snapshots_schedule_dependencies_and_freezes_them(db_session):
     }
     assert snapshot.predecessor_baseline_item_id == source_to_snapshot[first_item.id]
     assert snapshot.successor_baseline_item_id == source_to_snapshot[second_item.id]
-    assert snapshot.relationship_type == "FS"
+    assert snapshot.relationship_type == "SS"
     assert snapshot.lag_days == 0
 
     baseline_items_by_source_id = {
