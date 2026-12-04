@@ -130,6 +130,12 @@ def test_postgresql_fresh_database_upgrades_to_head():
             }.issubset(tables)
             baseline_item_columns = {column["name"] for column in inspector.get_columns("project_baseline_items")}
             assert {"estimated_duration", "is_milestone"}.issubset(baseline_item_columns)
+            schedule_checks = {c["name"]: c["sqltext"] for c in inspector.get_check_constraints("schedule_dependencies")}
+            baseline_checks = {c["name"]: c["sqltext"] for c in inspector.get_check_constraints("project_baseline_dependencies")}
+            assert "ck_schedule_dependencies_relationship_type" in schedule_checks
+            assert "SF" in schedule_checks["ck_schedule_dependencies_relationship_type"]
+            assert "ck_project_baseline_dependencies_relationship_type" in baseline_checks
+            assert "FF" in baseline_checks["ck_project_baseline_dependencies_relationship_type"]
             with engine.connect() as connection:
                 revision = connection.execute(
                     text("SELECT version_num FROM alembic_version")
