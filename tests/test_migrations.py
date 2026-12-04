@@ -68,6 +68,14 @@ def test_fresh_database_upgrades_to_head(tmp_path):
         indexes = {index["name"] for index in inspector.get_indexes("daily_reports")}
         assert "ix_daily_reports_epc_phase" in indexes
 
+        schedule_checks = {c["name"]: c["sqltext"] for c in inspector.get_check_constraints("schedule_dependencies")}
+        baseline_checks = {c["name"]: c["sqltext"] for c in inspector.get_check_constraints("project_baseline_dependencies")}
+        assert "ck_schedule_dependencies_relationship_type" in schedule_checks
+        assert "FS" in schedule_checks["ck_schedule_dependencies_relationship_type"]
+        assert "SF" in schedule_checks["ck_schedule_dependencies_relationship_type"]
+        assert "ck_project_baseline_dependencies_relationship_type" in baseline_checks
+        assert "FF" in baseline_checks["ck_project_baseline_dependencies_relationship_type"]
+
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         assert revision == "20261204_cpm_relationships"
