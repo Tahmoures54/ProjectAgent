@@ -1,246 +1,85 @@
-Project Agent:
-|   .dockerignore
-|   .env
-|   .env.example
-|   .gitignore
-|   app.py
-|   app_icon.ico
-|   docker-compose.yml
-|   Dockerfile
-|   eagle.jpg
-|   LICENSE
-|   Makefile
-|   pytest.ini
-|   README.md
-|   requirements.txt
-|   structure.txt
-|   
-+---deploy
-|   \---nginx
-|       |   nginx.conf
-|       |   nginx.tls.conf
-|       |   
-|       \---ssl
-|               .gitkeep
-|               
-+---instance
-+---logs
-|       app.log
-|       
-+---migrations
-|   |   alembic.ini
-|   |   env.py
-|   |   README
-|   |   script.py.mako
-|   |   
-|   \---versions
-|           eb596cd712d0_initial.py
-|           
-+---pms_app
-|   |   extensions.py
-|   |   __init__.py
-|   |   
-|   +---blueprints
-|   |   |   __init__.py
-|   |   |   
-|   |   +---api
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---auth
-|   |   |   |   forms.py
-|   |   |   |   routes.py
-|   |   |   |   __init__.py
-|   |   |   |   
-|   |   |   \---helpers
-|   |   |           captcha.py
-|   |   |           security.py
-|   |   |           sms_notifier.py
-|   |   |           subscription.py
-|   |   |           tokens.py
-|   |   |           two_factor.py
-|   |   |           __init__.py
-|   |   |           
-|   |   +---billing
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---contracts
-|   |   |       forms.py
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---items
-|   |   |       forms.py
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---main
-|   |   |       forms.py
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---projects
-|   |   |       forms.py
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   +---reports
-|   |   |       forms.py
-|   |   |       routes.py
-|   |   |       __init__.py
-|   |   |       
-|   |   \---users
-|   |           forms.py
-|   |           routes.py
-|   |           __init__.py
-|   |           
-|   +---config
-|   |       base.py
-|   |       development.py
-|   |       production.py
-|   |       testing.py
-|   |       __init__.py
-|   |       
-|   +---middleware
-|   |       error_handler.py
-|   |       request_logger.py
-|   |       __init__.py
-|   |       
-|   +---models
-|   |       association.py
-|   |       company.py
-|   |       contract.py
-|   |       item.py
-|   |       plan.py
-|   |       project.py
-|   |       project_membership.py
-|   |       report.py
-|   |       role.py
-|   |       sms_log.py
-|   |       subscription.py
-|   |       user.py
-|   |       __init__.py
-|   |       
-|   +---schemas
-|   |       billing_schema.py
-|   |       project_schema.py
-|   |       user_schema.py
-|   |       __init__.py
-|   |       
-|   +---services
-|   |       auth_service.py
-|   |       billing_service.py
-|   |       contract_service.py
-|   |       item_service.py
-|   |       project_service.py
-|   |       report_service.py
-|   |       sms_service.py
-|   |       user_service.py
-|   |       __init__.py
-|   |       
-|   +---static
-|   |   +---css
-|   |   |       home.css
-|   |   |       main.css
-|   |   |       
-|   |   +---img
-|   |   |   \---hero
-|   |   |           eagle.jpg
-|   |   |           slide-1.jpg
-|   |   |           slide-2.jpg
-|   |   |           slide-3.jpg
-|   |   |           slide-4.jpg
-|   |   |           
-|   |   \---js
-|   |           home.js
-|   |           main.js
-|   |           
-|   +---templates
-|   |   |   base.html
-|   |   |   
-|   |   +---auth
-|   |   |       change_password.html
-|   |   |       enable_2fa.html
-|   |   |       forgot_password.html
-|   |   |       login.html
-|   |   |       signup.html
-|   |   |       verify_2fa.html
-|   |   |       
-|   |   +---billing
-|   |   |       cancel.html
-|   |   |       manage.html
-|   |   |       pricing.html
-|   |   |       success.html
-|   |   |       
-|   |   +---contracts
-|   |   |       contracts.html
-|   |   |       contract_form.html
-|   |   |       
-|   |   +---errors
-|   |   |       404.html
-|   |   |       500.html
-|   |   |       
-|   |   +---items
-|   |   |       items.html
-|   |   |       item_form.html
-|   |   |       
-|   |   +---main
-|   |   |   |   about.html
-|   |   |   |   dashboard.html
-|   |   |   |   help.html
-|   |   |   |   home.html
-|   |   |   |   premium_activate.html
-|   |   |   |   privacy_policy.html
-|   |   |   |   settings.html
-|   |   |   |   terms_of_service.html
-|   |   |   |   
-|   |   |   \---partials
-|   |   |           _benefits.html
-|   |   |           _faq.html
-|   |   |           _final_cta.html
-|   |   |           _hero.html
-|   |   |           _how_it_works.html
-|   |   |           _stats.html
-|   |   |           _testimonials.html
-|   |   |           
-|   |   +---projects
-|   |   |       projects.html
-|   |   |       project_form.html
-|   |   |       project_members.html
-|   |   |       project_view.html
-|   |   |       
-|   |   +---reports
-|   |   |       reports.html
-|   |   |       
-|   |   \---users
-|   |           manage_access.html
-|   |           owner_dashboard.html
-|   |           users.html
-|   |           user_form.html
-|   |           
-|   \---utils
-|           entitlements.py
-|           helpers.py
-|           plans.py
-|           security.py
-|           sms.py
-|           __init__.py
-|           
-+---scripts
-|       create_admin.py
-|       seed_db.py
-|       
-\---tests
-        conftest.py
-        factories.py
-        test_auth.py
-        test_billing.py
-        test_contracts.py
-        test_items.py
-        test_models.py
-        test_projects.py
-        test_reports.py
-        test_users.py
-        __init__.py
-        
+Project Agent — curated repository map (2026-12-04)
+=========================================================
+This file is a maintained architectural map, not a byte-for-byte
+filesystem dump. Runtime files, local secrets, logs, caches and user data
+are intentionally excluded.
+
+Repository root
+---------------
+.github/workflows/       CI, deployment and read-only audit workflows
+deploy/nginx/            Reverse-proxy examples (HTTP/TLS)
+docs/                    Product, operations, migration and audit guidance
+migrations/              Alembic environment and version history
+pms_app/                 Flask application package
+scripts/                 Admin, migration and schema-audit utilities
+tests/                   Unit, integration, PostgreSQL and security tests
+
+Application package
+-------------------
+pms_app/__init__.py      Application factory, configuration and blueprint setup
+pms_app/extensions.py    Flask extensions
+pms_app/blueprints/
+  api/                   API endpoints
+  auth/                  Authentication, recovery and 2FA
+  billing/               Subscription and billing flows
+  concerns/              Project concerns and action tracking
+  contracts/             Contract management
+  daily_reports/         Daily site reports and approval workflow
+  items/                 WBS / contract items
+  main/                  Homepage, dashboard and general pages
+  projects/              Project and membership management
+  reports/               Project reporting
+  users/                 User and access administration
+pms_app/models/
+  action_item.py         Action items and history
+  actual_cost.py         Dated actual-cost ledger
+  company.py             Tenant/company
+  concern.py             Concerns
+  contract.py             Contracts
+  daily_report.py        Daily reports and progress records
+  item.py                WBS / contract items
+  project.py             Projects
+  project_baseline.py    Versioned project baselines
+  schedule_dependency.py CPM dependency records (FS-only in current model)
+  user.py, role.py       Identity and authorization entities
+  subscription.py, plan.py, stripe_webhook_event.py
+                         Billing and subscription records
+pms_app/services/
+  actual_cost_ledger.py  Posting and reversal workflow
+  daily_report_workflow.py
+  project_baseline.py
+  project_baseline_resolver.py
+pms_app/utils/
+  access.py              Authorization and tenant-scoped access
+  cpm.py                 CPM calculation (current relationship limits apply)
+  epc.py                 EPC controls
+  evm.py                 Earned Value calculations
+  excel_io.py            Spreadsheet import/export
+  jalali.py              Persian calendar helpers
+  progress.py            Progress calculations
+  security.py             Security and RBAC helpers
+  plus notifications, entitlements, inbox and template helpers
+pms_app/templates/       Server-rendered Jinja templates
+pms_app/static/          CSS, JavaScript and image assets
+
+Quality and operations
+----------------------
+tests/                   PostgreSQL-backed CI and security regression suite
+Dockerfile               Application image
+docker-compose.yml       PostgreSQL, migration and web services
+requirements.txt         Python dependencies
+.env.example             Environment-variable template (never store real secrets)
+README.md                Setup, product scope and release overview
+
+Important operational boundaries
+--------------------------------
+- Production database changes are managed only through reviewed Alembic
+  migrations; do not use create_all, stamp, or manual DDL as a repair shortcut.
+- The read-only production schema audit is diagnostic, not a migration.
+- Vercel is a demo target; supported production deployment is Docker,
+  PostgreSQL and Gunicorn behind TLS.
+- Current production schema audit documentation records an unversioned,
+  incomplete database state. Treat this as a release blocker until re-audited
+  and reconciled with a verified backup and restore drill.
+- CPM currently supports FS dependencies only; do not market it as a
+  full scheduling engine or contractual claims baseline.
