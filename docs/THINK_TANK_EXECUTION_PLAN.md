@@ -1,8 +1,9 @@
 # ProjectAgent — Think-tank execution plan
 
 **Review date:** 2026-12-04  
-**Execution branch:** audit/think-tank-execution-20261204  
-**Baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6
+**Execution branch:** docs/record-think-tank-execution-progress-20261204  
+**Initial baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6  
+**Current main at this update:** dfcf4840bfffed90d79f54cc968b136d801a96c0
 
 ## Executive decision
 
@@ -10,37 +11,55 @@ Preserve the Flask/Jinja server-rendered architecture and the existing project-c
 
 The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel remains a demo environment. Production data must not be modified as part of this engineering plan.
 
-## Verified baseline
+## Executed changes
 
-- CI workflow runs Python 3.11, 3.12 and 3.13 and provisions PostgreSQL 16.
+The following changes have been merged to main on 2026-12-04:
+
+| PR | Main commit | Delivered |
+|---|---|---|
+| #47 | 45fc4bb86566 | Curated repository map, execution plan and README corrections |
+| #48 | 2761e8f70c5e | CPM v2: FS/SS/FF/SF relationships, signed lag, corrected late-date pass, Persian form, DB migration and baseline snapshot tests |
+| #49 | 500e4036b2f5 | One-day baseline PV and S-Curve step calculation with regression tests |
+| #50 | 08fcb00cdfe2 | Increased full test-suite timeout from 120 to 240 seconds |
+| #51 | 483321815946 | Enforced Project → Contract → ContractItem company consistency |
+| #52 | dfcf4840bfff | Prevented cross-tenant project-manager membership from granting managers-only concern access |
+
+All six PRs passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI passed after PRs #50 and #51. The main push run after PR #52 is still being verified at this document update.
+
+## Verified baseline and current capabilities
+
+- CI runs Python 3.11, 3.12 and 3.13 and provisions PostgreSQL 16.
 - CI compiles application modules, applies a PostgreSQL migration path and runs the test suite with a PostgreSQL test URL.
 - Existing regression coverage includes tenant access/IDOR, authentication/2FA, baselines, EVM, actual-cost ledger, daily-report approval, CPM, Excel security, PostgreSQL and production schema auditing.
 - The actual-cost model uses draft/posted states and protects posted entries from ORM update/delete; corrections are represented by reversal entries.
-- ScheduleDependency currently constrains relationship_type to FS. The current CPM test suite explicitly rejects SS, so full CPM relationship support is not implemented.
-- The capability matrix and release runbook correctly identify multiple production gates and must remain the source of truth for product claims.
+- CPM v2 supports FS/SS/FF/SF relationships and signed integer lag using calendar days. Dependency graphs are captured in baseline snapshots.
+- One-day project/item baselines now produce a defined PV step on the scheduled date instead of being marked incomplete.
+- Shared resource lookup now enforces company consistency across Project → Contract → ContractItem.
+- Project-manager authorization now requires the user's normal project-access predicate before manager membership can grant managers-only concern visibility.
 
 ## Critical release blockers
 
 1. **Production schema:** the release runbook records the last production audit as database=ok, schema=incomplete, migration_state=unversioned, with missing application tables. Do not run Alembic upgrade or stamp against that database until the live schema has been fully inspected, an off-host backup has been restored successfully, and a reviewed reconciliation plan exists.
 2. **Backup/restore evidence:** no verified restore-drill evidence is present in the repository review. A backup command alone is not acceptance evidence.
 3. **TLS and operations:** TLS, monitoring, alert routing, retention, RPO/RTO and incident ownership require deployment-specific evidence.
-4. **Tenant isolation:** existing tests are a strong base, but release acceptance requires a documented adversarial permission matrix across every tenant-owned object and export/download path.
-5. **Branch governance:** the main branch is currently reported by GitHub as unprotected. Require pull requests and successful CI before production merges. This setting must be enabled by a repository administrator in GitHub Settings; this workflow cannot safely change repository administration policy.
+4. **Tenant isolation:** core project/contract/item, daily-report, concern, action-item and actual-cost cross-tenant regressions exist. A complete adversarial permission matrix is still required for every tenant-owned object, attachment, export/download, and role/action combination.
+5. **Branch governance:** main is still reported by GitHub as unprotected. Require pull requests and successful CI before production merges. This setting must be enabled by a repository administrator in GitHub Settings; the available repository workflow integration cannot safely change this administrative policy.
+6. **Vercel preview:** some observed preview deployments returned “Resource provisioning failed” before useful build logs were produced. This does not establish an application build defect, but preview deployment verification remains incomplete. Production target remains Docker/PostgreSQL/Gunicorn.
 
 ## Execution sequence and acceptance criteria
 
 ### Gate 0 — Repository and release governance
 
-- [x] Create an isolated execution branch; do not write directly to main.
+- [x] Create isolated execution branches and use pull requests rather than writing directly to main.
 - [x] Record the reviewed baseline SHA and current production blockers.
-- [x] Replace the obsolete, misleading structure.txt tree dump with a curated map of the current application.
-- [x] Link this plan from the README.
+- [x] Replace the obsolete structure.txt dump with a curated map of the current application.
+- [x] Link this plan from the README and update it as implementation progresses.
 - [ ] Repository administrator enables branch protection/ruleset for main: require PR, require CI status checks for all three Python matrix jobs, block force-push and deletion, require conversation resolution.
 - [ ] Confirm the required check names from a completed PR run before selecting them in branch rules.
 
 ### Gate 1 — Production database safety
 
-- [ ] Run the existing Read-only Production Schema Audit workflow after VERCEL_TOKEN is configured.
+- [ ] Run the existing Read-only Production Schema Audit workflow after VERCEL_TOKEN is configured in GitHub Actions.
 - [ ] Review its JSON report against every ORM table/column, Alembic revision, constraints, indexes, defaults and extensions.
 - [ ] Create an off-host encrypted PostgreSQL backup and complete a restore into an isolated database.
 - [ ] Only after the restore and schema comparison pass, prepare a forward-only reconciliation migration for the exact observed schema.
@@ -52,14 +71,16 @@ The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel rem
 ### Gate 2 — Security and tenancy
 
 - [ ] Maintain negative tests for cross-company project, contract, WBS, daily-report, concern, action-item, baseline, actual-cost, user, attachment and export access.
-- [ ] Verify object identifiers cannot bypass tenant and project-membership checks.
-- [ ] Verify role matrix for owner, company admin, manager, contractor and viewer on read, create, update, approve, export and delete actions.
+- [x] Harden shared contract/item lookup to fail closed when company ownership does not match the project/contract chain.
+- [x] Require project access before a project-manager membership can grant managers-only concern visibility.
+- [ ] Complete an adversarial permission matrix for owner, company admin, manager, contractor and viewer across read, create, update, approve, export and delete.
 - [ ] Verify CSRF, secure cookies behind TLS, session expiry/revocation, 2FA recovery and password-reset token single-use/expiry.
 - [ ] Confirm logs never contain credentials, session tokens, full database URLs or sensitive business payloads.
 
 ### Gate 3 — Project-controls calculation integrity
 
 - [ ] Validate PV/EV/AC, CPI/SPI, EAC/ETC/VAC/TCPI with independently calculated fixtures and documented formula assumptions.
+- [x] Add regression coverage for one-day baseline PV and S-Curve handling.
 - [ ] Prove historical reports exclude costs posted after the report cut-off and resolve the baseline effective on the report date.
 - [ ] Reject mixed-currency aggregation unless a dated FX conversion is explicit.
 - [ ] Test zero, missing and incomplete denominators; unavailable data must not be represented as zero.
@@ -67,7 +88,7 @@ The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel rem
 
 ### Gate 4 — Schedule engine
 
-CPM v2 now supports FS/SS/FF/SF relationships, signed integer lag and calendar-day calculations. Draft baselines capture the dependency graph and approved snapshots remain immutable. Do not advertise a full CPM/Primavera replacement.
+CPM v2 supports FS/SS/FF/SF relationships, signed integer lag and calendar-day calculations. Draft baselines capture the dependency graph and approved snapshots remain immutable. Do not advertise a full CPM/Primavera replacement.
 
 - [ ] Define schedule activity identity, status, actual dates, remaining duration and data date.
 - [x] Add validated relationship types FS/SS/FF/SF and positive/negative lag semantics.
@@ -109,4 +130,6 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 ## Current execution status
 
-This branch performs documentation/governance corrections only. It deliberately does not alter production data, run migrations, claim that the live schema is repaired, or claim that GitHub branch protection is enabled. The next safe execution action is to run the read-only schema audit and collect the restore-drill evidence.
+Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, and two tenant-isolation hardenings are merged to main. The PR matrix has passed for these changes. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
+
+No production data has been changed and no production migration has been run. The next safe external actions are the read-only schema audit and verified restore drill, followed by a reviewed reconciliation migration only if the evidence supports it.
