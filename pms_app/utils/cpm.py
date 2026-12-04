@@ -236,14 +236,17 @@ def calculate_cpm(
     late_start: dict[int, date] = {}
     late_finish: dict[int, date] = {}
     for item_id in reversed(order):
-        if successors[item_id]:
-            latest_start = min(
-                late_start[succ] - timedelta(days=offset)
-                for succ, offset, _relation, _lag in successors[item_id]
-            )
-        else:
-            latest_start = project_finish - timedelta(days=durations[item_id])
-        late_start[item_id] = latest_start
+        # Every activity must finish by the project finish boundary, even when
+        # its outgoing relationship is SS or SF and therefore does not constrain
+        # its own finish directly.
+        latest_start_candidates = [
+            project_finish - timedelta(days=durations[item_id])
+        ]
+        latest_start_candidates.extend(
+            late_start[succ] - timedelta(days=offset)
+            for succ, offset, _relation, _lag in successors[item_id]
+        )
+        late_start[item_id] = min(latest_start_candidates)
         late_finish[item_id] = latest_start + timedelta(days=durations[item_id])
 
     results: dict[int, dict] = {}
