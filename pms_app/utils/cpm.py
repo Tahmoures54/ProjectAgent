@@ -1,8 +1,8 @@
 """Deterministic Critical Path Method (CPM) for project schedule activities.
 
-Version 1 supports Finish-to-Start (FS) relationships, calendar-day durations,
-and integer lag. It deliberately rejects unsupported relationship types and
-cycles rather than presenting misleading float/critical-path results.
+Supports FS, SS, FF and SF relationships, signed integer lag and calendar-day
+durations. Working calendars and resource constraints are deliberately outside
+this engine's current scope; unsupported or cyclic networks fail closed.
 """
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from collections import defaultdict, deque
 from datetime import date, timedelta
 from math import ceil
 from typing import Any, Iterable
+
+RELATIONSHIP_TYPES = frozenset({"FS", "SS", "FF", "SF"})
 
 
 def _duration_days(item: Any) -> int | None:
@@ -37,20 +39,52 @@ def _duration_days(item: Any) -> int | None:
     return int(ceil(days))
 
 
+def _relationship_offset(
+    relationship_type: str,
+    lag_days: int,
+    predecessor_duration: int,
+    successor_duration: int,
+) -> int:
+    """Return the minimum successor-start minus predecessor-start in days.
+
+    Activities use inclusive finish dates in the UI and exclusive finish
+    boundaries internally. For start-to-start and finish-to-finish constraints,
+    this offset is derived from each activity's duration.
+    """
+    if relationship_type == "FS":
+        return predecessor_duration + lag_days
+    if relationship_type == "SS":
+        return lag_days
+    if relationship_type == "FF":
+        return predecessor_duration + lag_days - successor_duration
+    if relationship_type == "SF":
+        return lag_days - successor_duration
+    raise ValueError(f"Unsupported relationship type: {relationship_type}")
+
+
 def calculate_cpm(
     activities: Iterable[Any],
     dependencies: Iterable[Any],
     *,
     project_start: date | None = None,
 ) -> dict:
-    """Calculate ES/EF/LS/LF/total float and critical activities.
+    """Calculate ES/EF/LS/LF, total float and critical activities.
 
     Dates use inclusive activity finish dates in the UI. Internally, EF/LF are
-    exclusive boundaries, so a zero-lag FS successor starts the next calendar
-    day after its predecessor's inclusive finish date.
+    exclusive boundaries. The supported relation semantics are:
+      FS: successor start >= predecessor finish + lag
+      SS: successor start >= predecessor start + lag
+      FF: successor finish >= predecessor finish + lag
+      SF: successor finish >= predecessor start + lag
+    Positive lag is waiting time; negative lag is overlap. All durations and
+    lag are calendar days, not working days.
     """
     items = list(activities)
-    by_id = {int(item.id): item for item in items if getattr(item, "id", None) is not None}
+    by_id = {
+        int(item.id): item
+        for item in items
+        if getattr(item, "id", None) is not None
+    }
     if not by_id:
         return {
             "ok": True,
@@ -68,7 +102,7 @@ def calculate_cpm(
     errors: list[str] = []
     durations: dict[int, int] = {}
     unscheduled: list[int] = []
-    starts: dict[int, date] = {}
+    starts: dict[int, date | None] = {}
 
     for item_id, item in by_id.items():
         try:
@@ -103,18 +137,30 @@ def calculate_cpm(
         default=date.today(),
     )
 
-    successors: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    predecessors: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    seen: set[tuple[int, int, str]] = set()
+    # Edges store the start-to-start offset after translating the selected
+    # relationship and activity durations into a single difference constraint.
+    successors: dict[int, list[tuple[int, int, str, int]]] = defaultdict(list)
+    predecessors: dict[int, list[tuple[int, int, str, int]]] = defaultdict(list)
+    seen: set[tuple[int, int]] = set()
 
     for dependency in dependencies:
         pred = int(getattr(dependency, "predecessor_item_id", 0) or 0)
         succ = int(getattr(dependency, "successor_item_id", 0) or 0)
         relation = (getattr(dependency, "relationship_type", "FS") or "FS").upper()
-        lag = int(getattr(dependency, "lag_days", 0) or 0)
+        try:
+            lag = int(getattr(dependency, "lag_days", 0) or 0)
+        except (TypeError, ValueError):
+            errors.append(f"Dependency {pred} → {succ} has an invalid lag.")
+            continue
 
-        if relation != "FS":
-            errors.append(f"Unsupported relationship type: {relation}. Version 1 supports FS only.")
+        if relation not in RELATIONSHIP_TYPES:
+            errors.append(
+                f"Unsupported relationship type: {relation}. "
+                "Supported types are FS, SS, FF and SF."
+            )
+            continue
+        if not -3650 <= lag <= 3650:
+            errors.append(f"Dependency {pred} → {succ} has lag outside the supported range.")
             continue
         if pred == succ:
             errors.append(f"Activity {pred} cannot depend on itself.")
@@ -124,12 +170,19 @@ def calculate_cpm(
                 f"Dependency {pred} → {succ} references an activity without a schedulable duration."
             )
             continue
-        key = (pred, succ, relation)
+        key = (pred, succ)
         if key in seen:
+            errors.append(f"Duplicate dependency between activities {pred} and {succ}.")
             continue
         seen.add(key)
-        successors[pred].append((succ, lag))
-        predecessors[succ].append((pred, lag))
+
+        offset = _relationship_offset(
+            relation, lag, durations[pred], durations[succ]
+        )
+        edge = (succ, offset, relation, lag)
+        reverse_edge = (pred, offset, relation, lag)
+        successors[pred].append(edge)
+        predecessors[succ].append(reverse_edge)
 
     if errors:
         return {
@@ -145,7 +198,9 @@ def calculate_cpm(
     while queue:
         current = queue.popleft()
         order.append(current)
-        for successor_id, _lag in sorted(successors[current], key=lambda pair: pair[0]):
+        for successor_id, _offset, _relation, _lag in sorted(
+            successors[current], key=lambda edge: edge[0]
+        ):
             indegree[successor_id] -= 1
             if indegree[successor_id] == 0:
                 queue.append(successor_id)
@@ -171,8 +226,8 @@ def calculate_cpm(
     for item_id in order:
         candidates = [starts[item_id] or anchor]
         candidates.extend(
-            early_finish[pred] + timedelta(days=lag)
-            for pred, lag in predecessors[item_id]
+            early_start[pred] + timedelta(days=offset)
+            for pred, offset, _relation, _lag in predecessors[item_id]
         )
         early_start[item_id] = max(candidates)
         early_finish[item_id] = early_start[item_id] + timedelta(days=durations[item_id])
@@ -182,14 +237,14 @@ def calculate_cpm(
     late_finish: dict[int, date] = {}
     for item_id in reversed(order):
         if successors[item_id]:
-            latest_finish = min(
-                late_start[succ] - timedelta(days=lag)
-                for succ, lag in successors[item_id]
+            latest_start = min(
+                late_start[succ] - timedelta(days=offset)
+                for succ, offset, _relation, _lag in successors[item_id]
             )
         else:
-            latest_finish = project_finish
-        late_finish[item_id] = latest_finish
-        late_start[item_id] = latest_finish - timedelta(days=durations[item_id])
+            latest_start = project_finish - timedelta(days=durations[item_id])
+        late_start[item_id] = latest_start
+        late_finish[item_id] = latest_start + timedelta(days=durations[item_id])
 
     results: dict[int, dict] = {}
     critical_ids: list[int] = []
@@ -208,8 +263,8 @@ def calculate_cpm(
             "late_finish": late_finish[item_id] - timedelta(days=1) if duration else late_start[item_id],
             "total_float_days": total_float,
             "critical": critical,
-            "predecessor_ids": [pred for pred, _lag in predecessors[item_id]],
-            "successor_ids": [succ for succ, _lag in successors[item_id]],
+            "predecessor_ids": [pred for pred, _offset, _relation, _lag in predecessors[item_id]],
+            "successor_ids": [succ for succ, _offset, _relation, _lag in successors[item_id]],
         }
 
     return {
