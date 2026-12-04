@@ -246,7 +246,8 @@ def calculate_cpm(
             late_start[succ] - timedelta(days=offset)
             for succ, offset, _relation, _lag in successors[item_id]
         )
-        late_start[item_id] = min(latest_start_candidates)
+        latest_start = min(latest_start_candidates)
+        late_start[item_id] = latest_start
         late_finish[item_id] = latest_start + timedelta(days=durations[item_id])
 
     results: dict[int, dict] = {}
