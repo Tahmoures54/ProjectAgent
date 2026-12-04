@@ -170,13 +170,13 @@ def test_aggregate_tcpi_is_unavailable_when_project_budget_is_exhausted():
         planned_progress_percent=50,
     )
     overrun = calculate_item_evm(
-        bac=100, progress_percent=50, actual_cost=70,
+        bac=100, progress_percent=50, actual_cost=150,
         planned_progress_percent=50,
     )
 
     result = aggregate_evm([within_budget, overrun])
 
-    assert result.ac == Decimal("130")
+    assert result.ac == Decimal("210")
     assert result.tcpi is None
 
 
