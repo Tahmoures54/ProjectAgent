@@ -24,7 +24,8 @@ def _d(value: Number, default: Decimal = Decimal("0")) -> Decimal:
     if value is None:
         return default
     try:
-        return Decimal(str(value))
+        parsed = Decimal(str(value))
+        return parsed if parsed.is_finite() else default
     except Exception:
         return default
 
@@ -168,7 +169,8 @@ def calculate_item_evm(
 
     remaining_work = bac_d - ev
     remaining_funds = bac_d - ac_d if ac_d is not None else None
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
+    # TCPI is not decision-useful once the remaining budget is exhausted or negative.
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds > 0 else None
 
     return EVMResult(
         bac=bac_d,
@@ -224,7 +226,8 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
 
     remaining_work = total_bac - total_ev
     remaining_funds = total_bac - total_ac if ac_complete else None
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
+    # TCPI is not decision-useful once the remaining budget is exhausted or negative.
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds > 0 else None
 
     return EVMResult(
         bac=total_bac,
