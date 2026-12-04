@@ -152,6 +152,17 @@ class ScheduleDependencyForm(FlaskForm):
         validators=[DataRequired()],
         choices=[],
     )
+    relationship_type = SelectField(
+        "نوع رابطه",
+        choices=[
+            ("FS", "پایان به شروع (FS)"),
+            ("SS", "شروع به شروع (SS)"),
+            ("FF", "پایان به پایان (FF)"),
+            ("SF", "شروع به پایان (SF)"),
+        ],
+        default="FS",
+        validators=[DataRequired()],
+    )
     lag_days = IntegerField(
         "وقفه / هم‌پوشانی (روز)",
         default=0,
