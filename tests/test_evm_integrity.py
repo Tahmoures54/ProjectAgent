@@ -169,7 +169,7 @@ def test_aggregate_evm_tcpi_is_unavailable_when_remaining_budget_is_not_positive
         planned_progress_percent=50,
     )
     overrun = calculate_item_evm(
-        bac=1000, progress_percent=50, actual_cost=1200,
+        bac=1000, progress_percent=50, actual_cost=1700,
         planned_progress_percent=50,
     )
 
