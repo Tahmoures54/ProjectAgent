@@ -15,7 +15,7 @@ This matrix separates implemented foundations from capabilities that still requi
 | Daily reporting | Draft/submission/review/approval workflow; approval gate before progress update | Offline/site capture, attachments, weather/manpower/equipment validation and audit retention |
 | Concerns / actions | Categorized concerns, visibility levels, comments and action tracking | Formal risk register, scoring, response plans, escalation and closure verification |
 | HSE / Quality | Concern categories can represent HSE/quality topics | Dedicated permits, observations, incidents, inspections, ITP, NCR/CAR and leading/lagging indicators |
-| Schedule / CPM | Baseline date-based linear PV calculation | Activity network, calendars, dependencies, constraints, critical path, total/free float, resource leveling and schedule updates |
+| Schedule / CPM | FS/SS/FF/SF dependencies, signed integer lag, forward/backward pass, ES/EF/LS/LF, total float and cycle detection on calendar days; dependency graph captured in baseline snapshots | Working calendars/holidays, constraints, free float, multiple critical/near-critical path analysis, resource loading/leveling and schedule import/export |
 | Resources | No complete resource-control workflow verified | Resource breakdown, labor/equipment loading, productivity, histograms and cost/resource forecasts |
 | Change / Claims | No complete formal change-control workflow verified | Change request, impact analysis, approval, baseline reforecast, variation and claim register |
 | Document control | No complete controlled transmittal/revision workflow verified | Document register, revision/status codes, transmittals, review cycles and superseded-document controls |
@@ -44,4 +44,4 @@ This matrix separates implemented foundations from capabilities that still requi
 6. Run end-to-end EPC UAT with a realistic anonymized project dataset before enabling customer onboarding.
 
 
-**CPM v1 control boundary:** schedule dependencies are currently editable project records and are not yet captured in the immutable approved-baseline snapshot. Treat CPM output as planning analysis, not as a contractual baseline or claims reference, until dependency graph versioning and approval are implemented.
+**CPM v2 control boundary:** the engine supports FS/SS/FF/SF relationships and signed integer lag using calendar days, and draft baselines snapshot the dependency graph so approved snapshots remain immutable. Working calendars/holidays, constraints, free float, resource loading/leveling and schedule import/export are not implemented. CPM output remains planning analysis until calendar-aware schedule updates, independent calculation validation and contractual schedule UAT are complete.
