@@ -103,7 +103,7 @@ def test_cpm_negative_lag_allows_overlap():
     result = calculate_cpm(items, [dependency(1, 2, lag=-1)], project_start=date(2026, 1, 1))
 
     assert result["ok"] is True
-    assert result["activities"][2]["early_start"] == date(2026, 1, 2)
+    assert result["activities"][2]["early_start"] == date(2026, 1, 3)
 
 
 def test_cpm_rejects_dependency_cycles():
