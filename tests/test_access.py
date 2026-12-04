@@ -3,9 +3,13 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+from werkzeug.exceptions import NotFound
+
 from pms_app.models import Company, Concern, Contract, ContractItem, DailyReport, Project, Role, User
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.security import configured_owner_emails
+from pms_app.utils.access import get_contract_or_403, get_item_or_403
 
 
 def _role(name):
@@ -426,3 +430,45 @@ def test_cannot_invite_other_company_user_to_project(client, db_session):
         is None
     )
 
+
+
+def test_resource_lookup_rejects_inconsistent_company_project_contract_item_chain(db_session):
+    company_a, project_a, contract_a, _ = _company_project_contract(db_session, "CHAIN-A")
+    company_b, _, _, _ = _company_project_contract(db_session, "CHAIN-B")
+    user = _user(db_session, "chain_admin", "company_admin", company_a.id)
+
+    mismatched_contract = Contract(
+        company_id=company_b.id,
+        project_id=project_a.id,
+        contract_number="CHAIN-BAD-1",
+        contract_title="Mismatched tenant contract",
+        contract_type="EPC",
+        pricing_model="lumpsum",
+        currency="IRR",
+        status="active",
+    )
+    db_session.add(mismatched_contract)
+    db_session.flush()
+    mismatched_project_item = ContractItem(
+        company_id=company_b.id,
+        contract_id=mismatched_contract.id,
+        title="Mismatched project item",
+        status="open",
+        priority="medium",
+    )
+    mismatched_contract_item = ContractItem(
+        company_id=company_b.id,
+        contract_id=contract_a.id,
+        title="Mismatched contract item",
+        status="open",
+        priority="medium",
+    )
+    db_session.add_all([mismatched_project_item, mismatched_contract_item])
+    db_session.commit()
+
+    with pytest.raises(NotFound):
+        get_contract_or_403(mismatched_contract.id, user=user)
+    with pytest.raises(NotFound):
+        get_item_or_403(mismatched_project_item.id, user=user)
+    with pytest.raises(NotFound):
+        get_item_or_403(mismatched_contract_item.id, user=user)
