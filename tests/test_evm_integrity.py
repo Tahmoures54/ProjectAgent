@@ -148,3 +148,49 @@ def test_single_day_baseline_planned_value_is_step_function():
     assert before.pv == Decimal("0.00")
     assert on_day.pv == Decimal("100.00")
     assert on_day.spi == Decimal("0.0000")
+
+
+def test_tcpi_is_unavailable_when_remaining_budget_is_exhausted_or_negative():
+    exhausted = calculate_item_evm(
+        bac=100, progress_percent=50, actual_cost=100,
+        planned_progress_percent=50,
+    )
+    overrun = calculate_item_evm(
+        bac=100, progress_percent=50, actual_cost=125,
+        planned_progress_percent=50,
+    )
+
+    assert exhausted.tcpi is None
+    assert overrun.tcpi is None
+
+
+def test_aggregate_tcpi_is_unavailable_when_project_budget_is_exhausted():
+    within_budget = calculate_item_evm(
+        bac=100, progress_percent=50, actual_cost=60,
+        planned_progress_percent=50,
+    )
+    overrun = calculate_item_evm(
+        bac=100, progress_percent=50, actual_cost=70,
+        planned_progress_percent=50,
+    )
+
+    result = aggregate_evm([within_budget, overrun])
+
+    assert result.ac == Decimal("130")
+    assert result.tcpi is None
+
+
+def test_non_finite_numeric_inputs_are_treated_as_unavailable_or_zero():
+    from pms_app.utils.evm import _d
+
+    assert _d(float("nan")) == Decimal("0")
+    assert _d(float("inf")) == Decimal("0")
+    assert _d(Decimal("-Infinity")) == Decimal("0")
+
+    result = calculate_item_evm(
+        bac=100, progress_percent=float("nan"), actual_cost=20,
+        planned_progress_percent=float("inf"),
+    )
+    assert result.percent_complete == Decimal("0")
+    assert result.ev == Decimal("0.00")
+    assert result.pv == Decimal("0.00")
