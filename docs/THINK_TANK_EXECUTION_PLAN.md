@@ -67,13 +67,14 @@ The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel rem
 
 ### Gate 4 — Schedule engine
 
-Current supported scope is FS-only, integer lag and calendar-day CPM. Do not advertise a full CPM/Primavera replacement.
+CPM v2 now supports FS/SS/FF/SF relationships, signed integer lag and calendar-day calculations. Draft baselines capture the dependency graph and approved snapshots remain immutable. Do not advertise a full CPM/Primavera replacement.
 
 - [ ] Define schedule activity identity, status, actual dates, remaining duration and data date.
-- [ ] Add validated relationship types FS/SS/FF/SF and positive/negative lag semantics.
+- [x] Add validated relationship types FS/SS/FF/SF and positive/negative lag semantics.
 - [ ] Add working calendars, exceptions and holiday handling.
 - [ ] Add constraints, milestones, free float and multiple critical/near-critical paths.
-- [ ] Version dependency networks in approved baselines and audit all changes.
+- [x] Capture dependency networks in draft baseline snapshots and preserve approved snapshots as immutable.
+- [ ] Add complete schedule-change audit history for working dependency edits.
 - [ ] Add schedule update, variance and delay-analysis tests against independently calculated examples.
 - [ ] Add resource loading/leveling only after core network calculations are accepted.
 
