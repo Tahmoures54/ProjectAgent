@@ -139,9 +139,12 @@ def calculate_item_evm(
     if planned_progress_percent is not None:
         planned = max(Decimal("0"), min(_d(planned_progress_percent), Decimal("100")))
         pv = _q(bac_d * (planned / Decimal("100")))
-    elif baseline_start and baseline_end and baseline_end > baseline_start:
-        total_days = (baseline_end - baseline_start).days
-        if total_days > 0:
+    elif baseline_start and baseline_end and baseline_end >= baseline_start:
+        if baseline_end == baseline_start:
+            # A one-day activity earns its full planned value on its scheduled day.
+            pv = _q(bac_d if as_of >= baseline_end else Decimal("0"))
+        else:
+            total_days = (baseline_end - baseline_start).days
             elapsed = max(0, min((as_of - baseline_start).days, total_days))
             planned_pct = Decimal(elapsed) / Decimal(total_days)
             pv = _q(bac_d * planned_pct)
@@ -525,8 +528,10 @@ def _add_months(d: date, months: int) -> date:
 
 
 def _linear_cum(bac: Decimal, start: Optional[date], end: Optional[date], as_of: date) -> Decimal:
-    if bac <= 0 or not start or not end or end <= start:
+    if bac <= 0 or not start or not end or end < start:
         return Decimal("0")
+    if end == start:
+        return _q(bac) if as_of >= end else Decimal("0")
     if as_of <= start:
         return Decimal("0")
     if as_of >= end:
@@ -706,14 +711,14 @@ def generate_s_curve(
     project_baseline_valid = bool(
         project_baseline_start
         and project_baseline_end
-        and project_baseline_end > project_baseline_start
+        and project_baseline_end >= project_baseline_start
     )
 
     item_baselines = []
     for item in items:
         item_start = getattr(item, "baseline_start_date", None)
         item_end = getattr(item, "baseline_end_date", None)
-        item_baselines.append(bool(item_start and item_end and item_end > item_start))
+        item_baselines.append(bool(item_start and item_end and item_end >= item_start))
 
     # A project baseline can cover every item; otherwise every item needs
     # its own complete baseline. Current dates are never substituted for an
@@ -777,7 +782,7 @@ def generate_s_curve(
 
         item_start = getattr(item, "baseline_start_date", None)
         item_end = getattr(item, "baseline_end_date", None)
-        if item_start and item_end and item_end > item_start:
+        if item_start and item_end and item_end >= item_start:
             b_start, b_end = item_start, item_end
         elif project_baseline_valid:
             b_start, b_end = project_baseline_start, project_baseline_end
