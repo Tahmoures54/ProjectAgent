@@ -43,8 +43,13 @@ def user_can_access_project(user, project: Optional[Project]) -> bool:
 
 
 def user_manages_project(user, project_id: Optional[int]) -> bool:
-    """True if the user is an active project admin/manager (not a company-wide role)."""
+    """True only for an active, same-tenant project admin/manager membership."""
     if not user or not getattr(user, "is_authenticated", False) or not project_id:
+        return False
+    project = db.session.get(Project, int(project_id))
+    # A membership row alone is not authorization: reject cross-tenant or
+    # suspended-company memberships before evaluating the project role.
+    if project is None or not user_can_access_project(user, project):
         return False
     membership = ProjectMembership.query.filter_by(
         project_id=int(project_id),
