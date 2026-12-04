@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
 from pms_app.models.user import User
+from pms_app.models.company import Company
+from pms_app.models.project import Project
 
 
 def test_inactive_user_cannot_access_project_even_if_platform_owner(db_session):
