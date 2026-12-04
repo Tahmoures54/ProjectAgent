@@ -168,7 +168,7 @@ def calculate_item_evm(
 
     remaining_work = bac_d - ev
     remaining_funds = bac_d - ac_d if ac_d is not None else None
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds > 0 else None
 
     return EVMResult(
         bac=bac_d,
