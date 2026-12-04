@@ -148,3 +148,64 @@ def test_single_day_baseline_planned_value_is_step_function():
     assert before.pv == Decimal("0.00")
     assert on_day.pv == Decimal("100.00")
     assert on_day.spi == Decimal("0.0000")
+
+
+
+def test_evm_tcpi_is_unavailable_when_remaining_budget_is_zero_or_negative():
+    exhausted = calculate_item_evm(
+        bac=1000, progress_percent=50, actual_cost=1000,
+    )
+    overrun = calculate_item_evm(
+        bac=1000, progress_percent=50, actual_cost=1200,
+    )
+
+    assert exhausted.tcpi is None
+    assert overrun.tcpi is None
+
+
+def test_aggregate_evm_tcpi_is_unavailable_when_remaining_budget_is_not_positive():
+    within_budget = calculate_item_evm(
+        bac=1000, progress_percent=50, actual_cost=400,
+        planned_progress_percent=50,
+    )
+    overrun = calculate_item_evm(
+        bac=1000, progress_percent=50, actual_cost=1200,
+        planned_progress_percent=50,
+    )
+
+    assert aggregate_evm([within_budget, overrun]).tcpi is None
+
+
+def test_aggregate_evm_does_not_treat_missing_actual_cost_as_zero():
+    known = calculate_item_evm(
+        bac=1000, progress_percent=50, actual_cost=400,
+        planned_progress_percent=50,
+    )
+    unknown = calculate_item_evm(
+        bac=500, progress_percent=20, actual_cost=None,
+        planned_progress_percent=25,
+    )
+
+    result = aggregate_evm([known, unknown])
+
+    assert result.ac is None
+    assert result.ac_complete is False
+    assert result.cv is None
+    assert result.cpi is None
+    assert result.eac is None
+    assert result.tcpi is None
+    assert result.pv == Decimal("625.00")
+
+
+def test_zero_bac_does_not_create_cost_or_schedule_performance_indices():
+    result = calculate_item_evm(
+        bac=0, progress_percent=50, actual_cost=0,
+        planned_progress_percent=50,
+    )
+
+    assert result.ev == Decimal("0.00")
+    assert result.pv == Decimal("0.00")
+    assert result.cpi is None
+    assert result.spi is None
+    assert result.eac is None
+    assert result.tcpi is None
