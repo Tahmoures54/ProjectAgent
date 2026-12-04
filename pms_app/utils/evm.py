@@ -224,7 +224,7 @@ def aggregate_evm(results: Sequence[EVMResult]) -> EVMResult:
 
     remaining_work = total_bac - total_ev
     remaining_funds = total_bac - total_ac if ac_complete else None
-    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds != 0 else None
+    tcpi = _safe_div(remaining_work, remaining_funds) if remaining_funds is not None and remaining_funds > 0 else None
 
     return EVMResult(
         bac=total_bac,
