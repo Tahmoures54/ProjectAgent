@@ -73,7 +73,11 @@ def get_contract_or_403(contract_id: int, *, user=None) -> Contract:
     project = contract.project
     if project is None:
         abort(404)
-    if contract.company_id and project.company_id and int(contract.company_id) != int(project.company_id):
+    if (
+        contract.company_id is None
+        or project.company_id is None
+        or int(contract.company_id) != int(project.company_id)
+    ):
         abort(404)
     if not user_can_access_project(user, project):
         abort(403)
@@ -91,7 +95,15 @@ def get_item_or_403(item_id: int, *, user=None) -> ContractItem:
     project = contract.project
     if project is None:
         abort(404)
-    if item.company_id and contract.company_id and int(item.company_id) != int(contract.company_id):
+    # Enforce the complete tenant chain. Project access alone is not enough:
+    # inconsistent legacy rows must never expose another company's contract/item.
+    if (
+        item.company_id is None
+        or contract.company_id is None
+        or project.company_id is None
+        or int(item.company_id) != int(contract.company_id)
+        or int(contract.company_id) != int(project.company_id)
+    ):
         abort(404)
     if not user_can_access_project(user, project):
         abort(403)
