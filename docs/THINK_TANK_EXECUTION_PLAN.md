@@ -156,6 +156,6 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 The following security hardening is merged: project membership management, action assignees and action records, daily-report/progress traceability and Excel export, contract/WBS lists and exports, and project membership domain helpers. PR matrices for #58, #59, #61, #64, #65 and #66 passed on Python 3.11/3.12/3.13. Main push CI after #65 (run 446) passed. Main push CI after #66 (run 448, commit 519d09c0e6eb0d4638c6817fb7ff370df17ca065) is still running at the time of this documentation update; verify it before marking current main fully green.
 
-The latest confirmed Vercel production deployment after PR #65 was READY. Runtime errors were not observed in the inspected 24-hour window, but no authenticated end-to-end workflow or production schema readiness has been signed off.
+The latest confirmed Vercel production deployment after PR #65 was READY. The earlier de22d9f0 production deployment had no runtime error clusters in the inspected 24-hour window; this is not a fresh error audit of the later f3fbda59 deployment. No authenticated end-to-end workflow or production schema readiness has been signed off.
 
 No production data has been changed and no production migration has been run. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
