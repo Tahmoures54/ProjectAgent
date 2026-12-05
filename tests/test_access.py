@@ -9,6 +9,7 @@ from werkzeug.exceptions import NotFound
 from pms_app.models import Company, Concern, Contract, ContractItem, DailyReport, Project, Role, User
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.models.action_item import ActionItem
+from pms_app.models.daily_report import DailyReportProgress
 from pms_app.blueprints.projects.routes import _sanitize_action_links
 from pms_app.utils.security import configured_owner_emails
 from pms_app.utils.access import get_contract_or_403, get_item_or_403
@@ -546,3 +547,55 @@ def test_action_assignees_exclude_cross_company_project_memberships(client, db_s
     )
     _sanitize_action_links(action, project_a)
     assert action.assignee_id is None
+
+
+
+def test_daily_report_views_exclude_cross_company_rows_and_progress(client, db_session):
+    company_a, project_a, _, item_a = _company_project_contract(db_session, "DAILY_SCOPE_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "DAILY_SCOPE_B")
+    admin_a = _user(db_session, "daily_scope_admin_a", "company_admin", company_a.id)
+
+    valid_report = DailyReport(
+        company_id=company_a.id,
+        project_id=project_a.id,
+        report_date=date.today(),
+        status="submitted",
+        submitted_by_id=admin_a.id,
+        work_performed="Valid tenant daily report",
+    )
+    foreign_report = DailyReport(
+        company_id=company_b.id,
+        project_id=project_a.id,
+        report_date=date.today(),
+        status="submitted",
+        submitted_by_id=admin_a.id,
+        work_performed="FOREIGN_DAILY_REPORT_LEAK",
+    )
+    db_session.add_all([valid_report, foreign_report])
+    db_session.flush()
+    db_session.add(
+        DailyReportProgress(
+            report_id=valid_report.id,
+            contract_item_id=item_a.id,
+            company_id=company_b.id,
+            project_id=project_a.id,
+            location="FOREIGN_PROGRESS_LOCATION_LEAK",
+            structure_tag="FOREIGN_PROGRESS_TAG_LEAK",
+            progress_percent=77,
+        )
+    )
+    db_session.commit()
+
+    _login(client, admin_a.email)
+
+    listing = client.get(f"/daily-reports/project/{project_a.id}")
+    assert listing.status_code == 200
+    html = listing.get_data(as_text=True)
+    assert "Valid tenant daily report" in html
+    assert "FOREIGN_DAILY_REPORT_LEAK" not in html
+
+    traceability = client.get("/daily-reports/progress-traceability")
+    assert traceability.status_code == 200
+    trace_html = traceability.get_data(as_text=True)
+    assert "FOREIGN_PROGRESS_LOCATION_LEAK" not in trace_html
+    assert "FOREIGN_PROGRESS_TAG_LEAK" not in trace_html
