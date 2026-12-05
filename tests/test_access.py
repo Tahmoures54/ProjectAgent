@@ -8,6 +8,8 @@ from werkzeug.exceptions import NotFound
 
 from pms_app.models import Company, Concern, Contract, ContractItem, DailyReport, Project, Role, User
 from pms_app.models.project_membership import ProjectMembership
+from pms_app.models.action_item import ActionItem
+from pms_app.blueprints.projects.routes import _sanitize_action_links
 from pms_app.utils.security import configured_owner_emails
 from pms_app.utils.access import get_contract_or_403, get_item_or_403
 
@@ -509,3 +511,38 @@ def test_project_members_list_and_mutations_reject_cross_company_memberships(cli
     )
     assert remove.status_code == 404
     assert db_session.get(ProjectMembership, foreign_membership.id) is not None
+
+
+
+def test_action_assignees_exclude_cross_company_project_memberships(client, db_session):
+    company_a, project_a, _, _ = _company_project_contract(db_session, "ACTION_SCOPE_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "ACTION_SCOPE_B")
+    admin_a = _user(db_session, "action_scope_admin_a", "company_admin", company_a.id)
+    foreign_user = _user(db_session, "action_scope_foreign_b", "company_user", company_b.id)
+    db_session.add(
+        ProjectMembership(
+            project_id=project_a.id,
+            user_id=foreign_user.id,
+            role="member",
+            status="active",
+        )
+    )
+    db_session.commit()
+
+    _login(client, admin_a.email)
+    response = client.get(f"/projects/{project_a.id}/actions/new")
+    assert response.status_code == 200
+    assert foreign_user.email not in response.get_data(as_text=True)
+
+    # Even a corrupted membership cannot authorize a cross-tenant assignment.
+    action = ActionItem(
+        company_id=company_a.id,
+        project_id=project_a.id,
+        title="Tenant-safe action",
+        status="open",
+        priority="medium",
+        assignee_id=foreign_user.id,
+        created_by_id=admin_a.id,
+    )
+    _sanitize_action_links(action, project_a)
+    assert action.assignee_id is None
