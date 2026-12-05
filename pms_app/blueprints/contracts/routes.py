@@ -52,7 +52,7 @@ def contracts(project_id: int | None = None):
     per_page = int(current_app.config.get("PER_PAGE", 20))
 
     pagination = (
-        Contract.query.filter(Contract.project_id == int(project.id))
+        Contract.query.filter_by(project_id=int(project.id), company_id=project.company_id)
         .order_by(Contract.updated_at.desc())
         .paginate(page=page, per_page=per_page, error_out=False)
     )

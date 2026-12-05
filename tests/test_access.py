@@ -648,3 +648,43 @@ def test_daily_report_views_exclude_cross_company_rows_and_progress(client, db_s
         )
     assert b"FOREIGN_PROGRESS_LOCATION_LEAK" not in xml
     assert b"FOREIGN_PROGRESS_TAG_LEAK" not in xml
+
+
+def test_contract_and_wbs_lists_and_exports_exclude_cross_company_rows(client, db_session):
+    company_a, project_a, contract_a, _ = _company_project_contract(db_session, "WBS_SCOPE_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "WBS_SCOPE_B")
+    admin_a = _user(db_session, "wbs_scope_admin_a", "company_admin", company_a.id)
+
+    foreign_contract = Contract(
+        company_id=company_b.id,
+        project_id=project_a.id,
+        contract_number="FOREIGN-CONTRACT-LEAK",
+        contract_title="FOREIGN_CONTRACT_TITLE_LEAK",
+        contract_type="EPC",
+        pricing_model="lumpsum",
+        currency="IRR",
+        status="active",
+    )
+    foreign_item = ContractItem(
+        company_id=company_b.id,
+        contract_id=contract_a.id,
+        title="FOREIGN_WBS_ITEM_LEAK",
+        status="open",
+        priority="high",
+    )
+    db_session.add_all([foreign_contract, foreign_item])
+    db_session.commit()
+
+    _login(client, admin_a.email)
+
+    contracts_page = client.get(f"/projects/{project_a.id}/contracts")
+    assert contracts_page.status_code == 200
+    assert "FOREIGN_CONTRACT_TITLE_LEAK" not in contracts_page.get_data(as_text=True)
+
+    items_page = client.get(f"/contracts/{contract_a.id}/items")
+    assert items_page.status_code == 200
+    assert "FOREIGN_WBS_ITEM_LEAK" not in items_page.get_data(as_text=True)
+
+    exported = client.get(f"/contracts/{contract_a.id}/items/export.csv")
+    assert exported.status_code == 200
+    assert b"FOREIGN_WBS_ITEM_LEAK" not in exported.data
