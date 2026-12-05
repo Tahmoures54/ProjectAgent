@@ -582,3 +582,54 @@ def test_action_records_reject_cross_company_rows_attached_to_project(client, db
 
     db_session.refresh(foreign_action)
     assert foreign_action.status == "open"
+
+
+def test_daily_report_views_exclude_cross_company_rows_and_progress(client, db_session):
+    company_a, project_a, _, item_a = _company_project_contract(db_session, "DAILY_SCOPE_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "DAILY_SCOPE_B")
+    admin_a = _user(db_session, "daily_scope_admin_a", "company_admin", company_a.id)
+
+    valid_report = DailyReport(
+        company_id=company_a.id,
+        project_id=project_a.id,
+        report_date=date.today(),
+        status="submitted",
+        submitted_by_id=admin_a.id,
+        work_performed="Valid tenant daily report",
+    )
+    foreign_report = DailyReport(
+        company_id=company_b.id,
+        project_id=project_a.id,
+        report_date=date.today(),
+        status="submitted",
+        submitted_by_id=None,
+        work_performed="FOREIGN_DAILY_REPORT_LEAK",
+    )
+    db_session.add_all([valid_report, foreign_report])
+    db_session.flush()
+    db_session.add(
+        DailyReportProgress(
+            report_id=valid_report.id,
+            contract_item_id=item_a.id,
+            company_id=company_b.id,
+            project_id=project_a.id,
+            location="FOREIGN_PROGRESS_LOCATION_LEAK",
+            structure_tag="FOREIGN_PROGRESS_TAG_LEAK",
+            progress_percent=77,
+        )
+    )
+    db_session.commit()
+
+    _login(client, admin_a.email)
+
+    listing = client.get(f"/daily-reports/project/{project_a.id}")
+    assert listing.status_code == 200
+    html = listing.get_data(as_text=True)
+    assert "Valid tenant daily report" in html
+    assert "FOREIGN_DAILY_REPORT_LEAK" not in html
+
+    traceability = client.get("/daily-reports/progress-traceability")
+    assert traceability.status_code == 200
+    trace_html = traceability.get_data(as_text=True)
+    assert "FOREIGN_PROGRESS_LOCATION_LEAK" not in trace_html
+    assert "FOREIGN_PROGRESS_TAG_LEAK" not in trace_html
