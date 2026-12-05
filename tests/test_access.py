@@ -568,7 +568,7 @@ def test_daily_report_views_exclude_cross_company_rows_and_progress(client, db_s
         project_id=project_a.id,
         report_date=date.today(),
         status="submitted",
-        submitted_by_id=admin_a.id,
+        submitted_by_id=None,
         work_performed="FOREIGN_DAILY_REPORT_LEAK",
     )
     db_session.add_all([valid_report, foreign_report])
