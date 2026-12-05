@@ -79,9 +79,17 @@ class Project(db.Model):
     @property
     def active_member_count(self) -> int:
         from pms_app.models.project_membership import ProjectMembership
+        from pms_app.models.user import User
+
         return (
             db.session.query(ProjectMembership)
-            .filter_by(project_id=self.id, status="active")
+            .join(User, ProjectMembership.user_id == User.id)
+            .filter(
+                ProjectMembership.project_id == self.id,
+                ProjectMembership.status == "active",
+                User.company_id == self.company_id,
+                User.is_active.is_(True),
+            )
             .count()
         )
 
@@ -91,14 +99,20 @@ class Project(db.Model):
 
     def has_member(self, user) -> bool:
         from pms_app.models.project_membership import ProjectMembership
-        if not user or not user.id:
+        from pms_app.models.user import User
+
+        if not user or not user.id or user.company_id != self.company_id or not user.is_active:
             return False
         return (
-            ProjectMembership.query.filter_by(
-                project_id=self.id,
-                user_id=user.id,
-                status="active",
-            ).first()
+            ProjectMembership.query.join(User, ProjectMembership.user_id == User.id)
+            .filter(
+                ProjectMembership.project_id == self.id,
+                ProjectMembership.user_id == user.id,
+                ProjectMembership.status == "active",
+                User.company_id == self.company_id,
+                User.is_active.is_(True),
+            )
+            .first()
             is not None
         )
 
