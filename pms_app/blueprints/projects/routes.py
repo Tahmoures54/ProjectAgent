@@ -16,6 +16,7 @@ from pms_app.models.user import User
 from pms_app.models.action_item import ActionItem
 from pms_app.models.schedule_dependency import ScheduleDependency
 from pms_app.models.item import ContractItem
+from pms_app.models.contract import Contract
 from pms_app.utils.entitlements import can_create
 from pms_app.utils.evm import project_evm, project_s_curve
 from pms_app.utils.progress import project_progress
