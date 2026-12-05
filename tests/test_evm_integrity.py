@@ -209,3 +209,38 @@ def test_zero_bac_does_not_create_cost_or_schedule_performance_indices():
     assert result.spi is None
     assert result.eac is None
     assert result.tcpi is None
+
+
+
+def test_aggregate_evm_forecast_metrics_match_independent_control_fixture():
+    # Independently calculated project totals:
+    # BAC=4,000; EV=1,000; AC=1,600; PV=1,400.
+    # CPI=0.625; SPI=0.714285...; EAC=6,400; ETC=4,800;
+    # VAC=-2,400; TCPI=(4,000-1,000)/(4,000-1,600)=1.25.
+    first = calculate_item_evm(
+        bac=1000,
+        progress_percent=40,
+        actual_cost=500,
+        planned_progress_percent=50,
+    )
+    second = calculate_item_evm(
+        bac=3000,
+        progress_percent=20,
+        actual_cost=1100,
+        planned_progress_percent=30,
+    )
+
+    result = aggregate_evm([first, second])
+
+    assert result.bac == Decimal("4000")
+    assert result.ev == Decimal("1000.00")
+    assert result.ac == Decimal("1600")
+    assert result.pv == Decimal("1400.00")
+    assert result.cv == Decimal("-600.00")
+    assert result.sv == Decimal("-400.00")
+    assert result.cpi == Decimal("0.6250")
+    assert result.spi == Decimal("0.7143")
+    assert result.eac == Decimal("6400.00")
+    assert result.etc == Decimal("4800.00")
+    assert result.vac == Decimal("-2400.00")
+    assert result.tcpi == Decimal("1.2500")
