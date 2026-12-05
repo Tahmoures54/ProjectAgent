@@ -9,6 +9,7 @@ from werkzeug.exceptions import NotFound
 from pms_app.models import Company, Concern, Contract, ContractItem, DailyReport, Project, Role, User
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.models.action_item import ActionItem
+from pms_app.models.daily_report import DailyReportProgress
 from pms_app.blueprints.projects.routes import _sanitize_action_links
 from pms_app.utils.security import configured_owner_emails
 from pms_app.utils.access import get_contract_or_403, get_item_or_403
