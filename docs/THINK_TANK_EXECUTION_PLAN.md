@@ -1,19 +1,19 @@
 # ProjectAgent — Think-tank execution plan
 
 **Review date:** 2026-12-05  
-**Execution branch:** docs/refresh-execution-plan-after-tenant-hardening-20261205  
+**Execution branch:** docs/finalize-execution-evidence-20261205  
 **Initial baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6  
-**Current main at this update:** cab16d408bf6211d4b81464c5876184a0f595ba0
+**Current main at this update:** 519d09c0e6eb0d4638c6817fb7ff370df17ca065
 
 ## Executive decision
 
 Preserve the Flask/Jinja server-rendered architecture and the existing project-controls foundation. Do not start a rewrite, add an AI-agent layer, or introduce features that are not tied to a validated project-controls workflow.
 
-The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel remains a demo environment. Production data must not be modified as part of this engineering plan.
+The release target remains Docker + PostgreSQL + Gunicorn behind TLS. Vercel remains a demo/preview environment. Production data must not be modified as part of this engineering plan.
 
 ## Executed changes
 
-The following changes have been merged to main on 2026-12-04:
+The following changes have been merged to main:
 
 | PR | Main commit | Delivered |
 |---|---|---|
@@ -27,9 +27,16 @@ The following changes have been merged to main on 2026-12-04:
 | #54 | 356a024f652e | Refreshed execution evidence with current main CI and Vercel smoke status |
 | #56 | d75aee62234c | Hardened item and aggregate TCPI when remaining budget is exhausted/negative; missing actual cost remains unavailable |
 | #58 | 863a6f6bacd4 | Scoped project member listing, approval and removal to users belonging to the project tenant |
-| #59 | cab16d408bf6 | Scoped action assignee choices and assignment validation to active members of the project tenant |
+| #59 | cab16d408bf6 | Scoped action assignee choices and assignment validation to active members in the project tenant |
+| #60 | a93932848fd1 | Refreshed think-tank execution evidence and release gates |
+| #61 | 36a6caad56b3 | Scoped action-plan records and WBS links to the owning project tenant; prevented foreign action rows from appearing or being mutated |
+| #64 | de22d9f03829 | Enforced company/project consistency in daily-report lists, progress traceability, historical comparisons and Excel export |
+| #65 | f3fbda59e0d0 | Scoped project contract lists, WBS item lists and CSV exports to the contract/project tenant |
+| #66 | 519d09c0e6eb | Hardened Project.has_member and active_member_count against foreign-company and disabled-user memberships |
 
-All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the Python 3.11/3.12/3.13 matrix before merge. PR #56 also passed all three matrix jobs before merge. The PR CI matrices for #58 (run 428) and #59 (run 430) passed on Python 3.11/3.12/3.13. Main push CI after #58 (run 429) passed. Main push CI for #59 merge commit cab16d408bf6211d4b81464c5876184a0f595ba0 is queued as run 431; verify before treating the latest main state as fully green.
+PRs #58, #59, #61, #64, #65 and #66 passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI after #58 (run 429), #59 (run 431), #61 (run 439), #64 (run 444) and #65 (run 446) passed. PR #66 matrix run 447 passed; main push CI for current main SHA 519d09c0e6eb is run 448 and must be checked before this revision is marked fully green.
+
+PR #62 was superseded by rebased PR #64; PR #63 was superseded by rebased PR #65. The replacement PRs are the merged changes recorded above.
 
 ## Verified baseline and current capabilities
 
@@ -38,18 +45,21 @@ All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the 
 - Existing regression coverage includes tenant access/IDOR, authentication/2FA, baselines, EVM, actual-cost ledger, daily-report approval, CPM, Excel security, PostgreSQL and production schema auditing.
 - The actual-cost model uses draft/posted states and protects posted entries from ORM update/delete; corrections are represented by reversal entries.
 - CPM v2 supports FS/SS/FF/SF relationships and signed integer lag using calendar days. Dependency graphs are captured in baseline snapshots.
-- One-day project/item baselines now produce a defined PV step on the scheduled date instead of being marked incomplete.
-- Shared resource lookup now enforces company consistency across Project → Contract → ContractItem.
-- Project-manager authorization now requires the user's normal project-access predicate before manager membership can grant managers-only concern visibility.
+- One-day project/item baselines produce a defined PV step on the scheduled date instead of being marked incomplete.
+- TCPI is unavailable when remaining budget is zero or negative; AC-dependent aggregates remain unavailable when required actual cost is missing.
+- Project/contract/item shared lookup fails closed when company ownership does not match the project/contract chain.
+- Project-member listing and mutations, action assignee choices and action record routes, daily-report/traceability views and exports, contract/WBS lists and exports all have tenant-scoping regression tests.
+- Project membership domain helpers now ignore foreign-company and disabled users when calculating membership or active-member counts.
 
 ## Critical release blockers
 
 1. **Production schema:** the release runbook records the last production audit as database=ok, schema=incomplete, migration_state=unversioned, with missing application tables. Do not run Alembic upgrade or stamp against that database until the live schema has been fully inspected, an off-host backup has been restored successfully, and a reviewed reconciliation plan exists.
 2. **Backup/restore evidence:** no verified restore-drill evidence is present in the repository review. A backup command alone is not acceptance evidence.
 3. **TLS and operations:** TLS, monitoring, alert routing, retention, RPO/RTO and incident ownership require deployment-specific evidence.
-4. **Tenant isolation:** core project/contract/item, daily-report, concern, action-item and actual-cost cross-tenant regressions exist. A complete adversarial permission matrix is still required for every tenant-owned object, attachment, export/download, and role/action combination.
+4. **Tenant isolation:** several important cross-tenant paths now have negative regression tests, but a complete adversarial permission matrix is still required for every tenant-owned object, attachment, export/download, and role/action combination.
 5. **Branch governance:** main is still reported by GitHub as unprotected. Require pull requests and successful CI before production merges. This setting must be enabled by a repository administrator in GitHub Settings; the available repository workflow integration cannot safely change this administrative policy.
-6. **Vercel preview:** some observed preview deployments returned “Resource provisioning failed” before useful build logs were produced. This does not establish an application build defect. The latest main deployment for commit 05cd770 is READY; runtime logs show the public homepage and static assets returning HTTP 200, with no error/fatal function logs in the inspected 30-minute window. This is only a homepage/static smoke check, not an authenticated workflow or database-readiness sign-off. Production target remains Docker/PostgreSQL/Gunicorn.
+6. **Production schema audit:** the read-only Production Schema Audit workflow still requires the GitHub Actions secret VERCEL_TOKEN and an administrator-triggered run. The available GitHub integration in this session cannot dispatch workflow_dispatch jobs or inspect GitHub secret values.
+7. **Vercel preview:** observed preview deployments returned “Resource provisioning failed” before useful build logs were produced. This does not establish an application build defect. Main deployments for commits 36a6caad and de22d9f0 and f3fbda59 were READY. Runtime inspection of the de22d9f0 production deployment found no runtime error clusters in the inspected 24-hour window and observed requests for the homepage and static assets. This is a homepage/static smoke check, not an authenticated workflow or database-readiness sign-off. Production target remains Docker/PostgreSQL/Gunicorn.
 
 ## Execution sequence and acceptance criteria
 
@@ -75,11 +85,14 @@ All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the 
 
 ### Gate 2 — Security and tenancy
 
-- [ ] Maintain negative tests for cross-company project, contract, WBS, daily-report, concern, action-item, baseline, actual-cost, user, attachment and export access.
 - [x] Harden shared contract/item lookup to fail closed when company ownership does not match the project/contract chain.
 - [x] Require project access before a project-manager membership can grant managers-only concern visibility.
 - [x] Scope project-member listing, approval and removal to users in the project tenant.
 - [x] Scope action assignee choices and save-time validation to active members in the project tenant.
+- [x] Scope action-plan list/edit/complete/delete paths and WBS links to the owning project tenant.
+- [x] Scope daily-report lists, progress traceability, historical comparisons and spreadsheet exports to consistent company/project ownership.
+- [x] Scope contract lists, WBS item lists and CSV exports to the contract/project tenant.
+- [x] Scope Project.has_member and active_member_count to active users in the project company.
 - [ ] Complete an adversarial permission matrix for owner, company admin, manager, contractor and viewer across read, create, update, approve, export and delete.
 - [ ] Verify CSRF, secure cookies behind TLS, session expiry/revocation, 2FA recovery and password-reset token single-use/expiry.
 - [ ] Confirm logs never contain credentials, session tokens, full database URLs or sensitive business payloads.
@@ -91,10 +104,11 @@ All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the 
 - [x] Keep aggregate AC-dependent metrics unavailable when any included item lacks actual cost; do not silently coerce missing AC to zero.
 - [x] Cover zero-BAC denominator behavior with regression tests.
 - [x] Add regression coverage for one-day baseline PV and S-Curve handling.
-- [ ] Prove historical reports exclude costs posted after the report cut-off and resolve the baseline effective on the report date.
-- [ ] Reject mixed-currency aggregation unless a dated FX conversion is explicit.
-- [ ] Test zero, missing and incomplete denominators; unavailable data must not be represented as zero.
-- [ ] Test actual-cost draft/post/reversal lifecycle and immutability under both ORM and route-level access.
+- [x] Verify actual-cost as-of calculations exclude costs posted after the report cut-off; posted corrections are dated reversal entries.
+- [ ] Prove historical reports resolve the baseline effective on the report date for every report/export path.
+- [x] Reject mixed-currency actual-cost aggregation unless an explicit matching currency is supplied; dated FX conversion remains unimplemented.
+- [ ] Test all zero, missing and incomplete denominators across independent item and portfolio fixtures; unavailable data must not be represented as zero.
+- [x] Test actual-cost draft/post/reversal lifecycle and immutability under ORM and route-level access.
 
 ### Gate 4 — Schedule engine
 
@@ -122,7 +136,7 @@ Prioritize real operational registers, not disconnected menu items:
 7. Change requests, impact assessment, approvals and baseline reforecast.
 8. Risk register with scoring, owner, response and escalation.
 
-Each module requires tenant isolation, workflow ownership, audit history, reporting and UAT before being marked complete.
+Each module requires tenant isolation, workflow ownership, audit history, reporting and UAT before being marked complete. These EPC modules are not claimed as completed by the security work above.
 
 ### Gate 6 — Commercial and user experience
 
@@ -140,6 +154,8 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 ## Current execution status
 
-Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, TCPI denominator/missing-AC hardening, and four tenant-isolation hardenings are merged to main. PRs #58 and #59 and their main push verification after #58 passed the Python 3.11/3.12/3.13 matrix. Main push CI after #59 (run 431, commit cab16d408bf6211d4b81464c5876184a0f595ba0) is queued and must be checked before recording the latest main state as green. The previously inspected Vercel main deployment was READY and the public homepage/static assets returned HTTP 200. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
+The following security hardening is merged: project membership management, action assignees and action records, daily-report/progress traceability and Excel export, contract/WBS lists and exports, and project membership domain helpers. PR matrices for #58, #59, #61, #64, #65 and #66 passed on Python 3.11/3.12/3.13. Main push CI after #65 (run 446) passed. Main push CI after #66 (run 448, commit 519d09c0e6eb0d4638c6817fb7ff370df17ca065) is still running at the time of this documentation update; verify it before marking current main fully green.
 
-No production data has been changed and no production migration has been run. The next safe external actions are the read-only schema audit and verified restore drill, followed by a reviewed reconciliation migration only if the evidence supports it.
+The latest confirmed Vercel production deployment after PR #65 was READY. Runtime errors were not observed in the inspected 24-hour window, but no authenticated end-to-end workflow or production schema readiness has been signed off.
+
+No production data has been changed and no production migration has been run. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
