@@ -227,7 +227,7 @@ def items(contract_id: int):
     status = request.args.get("status", "").strip()
     priority = request.args.get("priority", "").strip()
 
-    query = ContractItem.query.filter_by(contract_id=contract_id)
+    query = ContractItem.query.filter_by(contract_id=contract_id, company_id=contract.company_id)
 
     if q:
         like = f"%{q}%"
@@ -544,7 +544,7 @@ def item_delete(item_id: int):
 def items_export(contract_id: int):
     contract = get_contract_or_403(contract_id)
 
-    items_list = ContractItem.query.filter_by(contract_id=contract_id).order_by(ContractItem.id).all()
+    items_list = ContractItem.query.filter_by(contract_id=contract_id, company_id=contract.company_id).order_by(ContractItem.id).all()
 
     si = StringIO()
     writer = csv.writer(si, quoting=csv.QUOTE_MINIMAL)
