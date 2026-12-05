@@ -78,12 +78,20 @@ def current_user_can_manage_members(project: Project) -> bool:
 
 
 def _project_members_choices(project: Project):
-    memberships = ProjectMembership.query.filter_by(project_id=project.id, status="active").all()
+    memberships = (
+        ProjectMembership.query.join(User, ProjectMembership.user_id == User.id)
+        .filter(
+            ProjectMembership.project_id == project.id,
+            ProjectMembership.status == "active",
+            User.company_id == project.company_id,
+        )
+        .order_by(User.full_name, User.id)
+        .all()
+    )
     choices = [(0, "— بدون مسئول —")]
-    for m in memberships:
-        if m.user:
-            label = m.user.full_name or m.user.email
-            choices.append((m.user.id, label))
+    for membership in memberships:
+        label = membership.user.full_name or membership.user.email
+        choices.append((membership.user.id, label))
     return choices
 
 
@@ -103,8 +111,17 @@ def _sanitize_action_links(action: ActionItem, project: Project) -> None:
         action.contract_item_id = None
     if action.assignee_id:
         member_ids = {
-            m.user_id
-            for m in ProjectMembership.query.filter_by(project_id=project.id, status="active")
+            user_id
+            for (user_id,) in (
+                db.session.query(ProjectMembership.user_id)
+                .join(User, ProjectMembership.user_id == User.id)
+                .filter(
+                    ProjectMembership.project_id == project.id,
+                    ProjectMembership.status == "active",
+                    User.company_id == project.company_id,
+                )
+                .all()
+            )
         }
         if action.assignee_id not in member_ids:
             action.assignee_id = None
