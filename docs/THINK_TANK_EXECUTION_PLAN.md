@@ -1,9 +1,9 @@
 # ProjectAgent — Think-tank execution plan
 
-**Review date:** 2026-12-04  
-**Execution branch:** docs/record-think-tank-execution-progress-20261204  
+**Review date:** 2026-12-05  
+**Execution branch:** docs/record-think-tank-execution-progress-20261205  
 **Initial baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6  
-**Current main at this update:** 05cd770a1d37c84b7dd86a5400f97c967510d525
+**Current main at this update:** d75aee62234cea1b9b4c5034cdaf0fa4f912702f
 
 ## Executive decision
 
@@ -23,8 +23,11 @@ The following changes have been merged to main on 2026-12-04:
 | #50 | 08fcb00cdfe2 | Increased full test-suite timeout from 120 to 240 seconds |
 | #51 | 483321815946 | Enforced Project → Contract → ContractItem company consistency |
 | #52 | dfcf4840bfff | Prevented cross-tenant project-manager membership from granting managers-only concern access |
+| #53 | 05cd770a1d37 | Updated execution plan with delivered work and release gates |
+| #54 | 356a024f652e | Refreshed execution evidence with current main CI and Vercel smoke status |
+| #56 | d75aee62234c | Hardened item and aggregate TCPI when remaining budget is exhausted/negative; missing actual cost remains unavailable |
 
-All six PRs passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI passed after PRs #50 and #51. The main push run after PR #52 and the documentation refresh passed all three Python matrix jobs.
+All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the Python 3.11/3.12/3.13 matrix before merge. PR #56 also passed all three matrix jobs before merge. The main push CI for merge commit d75aee62234cea1b9b4c5034cdaf0fa4f912702f is currently in progress (run 47477125009); verify it before treating the latest main state as fully green.
 
 ## Verified baseline and current capabilities
 
@@ -80,6 +83,9 @@ All six PRs passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI p
 ### Gate 3 — Project-controls calculation integrity
 
 - [ ] Validate PV/EV/AC, CPI/SPI, EAC/ETC/VAC/TCPI with independently calculated fixtures and documented formula assumptions.
+- [x] Make TCPI unavailable when remaining budget (BAC − AC) is zero or negative, at item and aggregate levels.
+- [x] Keep aggregate AC-dependent metrics unavailable when any included item lacks actual cost; do not silently coerce missing AC to zero.
+- [x] Cover zero-BAC denominator behavior with regression tests.
 - [x] Add regression coverage for one-day baseline PV and S-Curve handling.
 - [ ] Prove historical reports exclude costs posted after the report cut-off and resolve the baseline effective on the report date.
 - [ ] Reject mixed-currency aggregation unless a dated FX conversion is explicit.
@@ -130,6 +136,6 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 ## Current execution status
 
-Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, and two tenant-isolation hardenings are merged to main. The PR matrix and the latest main push CI have passed for these changes. The latest Vercel main deployment is READY and the public homepage/static assets returned HTTP 200. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
+Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, two tenant-isolation hardenings, and TCPI denominator/missing-AC hardening are merged to main. PR #56 passed the full Python 3.11/3.12/3.13 matrix. The post-merge main push CI for d75aee62234cea1b9b4c5034cdaf0fa4f912702f is still running (workflow run 47477125009) and must be checked before recording it as green. The previously inspected Vercel main deployment was READY and the public homepage/static assets returned HTTP 200. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
 
 No production data has been changed and no production migration has been run. The next safe external actions are the read-only schema audit and verified restore drill, followed by a reviewed reconciliation migration only if the evidence supports it.
