@@ -688,3 +688,37 @@ def test_contract_and_wbs_lists_and_exports_exclude_cross_company_rows(client, d
     exported = client.get(f"/contracts/{contract_a.id}/items/export.csv")
     assert exported.status_code == 200
     assert b"FOREIGN_WBS_ITEM_LEAK" not in exported.data
+
+
+
+def test_project_membership_domain_helpers_ignore_foreign_and_inactive_users(db_session):
+    company_a, project_a, _, _ = _company_project_contract(db_session, "DOMAIN_MEMBER_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "DOMAIN_MEMBER_B")
+    foreign_user = _user(db_session, "domain_foreign_member", "company_user", company_b.id)
+    same_company_user = _user(db_session, "domain_local_member", "company_user", company_a.id)
+    db_session.add_all(
+        [
+            ProjectMembership(
+                project_id=project_a.id,
+                user_id=foreign_user.id,
+                role="member",
+                status="active",
+            ),
+            ProjectMembership(
+                project_id=project_a.id,
+                user_id=same_company_user.id,
+                role="member",
+                status="active",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    assert project_a.has_member(foreign_user) is False
+    assert project_a.has_member(same_company_user) is True
+    assert project_a.active_member_count == 1
+
+    same_company_user.is_active = False
+    db_session.commit()
+    assert project_a.has_member(same_company_user) is False
+    assert project_a.active_member_count == 0
