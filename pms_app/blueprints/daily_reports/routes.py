@@ -901,6 +901,11 @@ def progress_traceability_export():
         db.session.query(DailyReportProgress)
         .join(DailyReport, DailyReportProgress.report_id == DailyReport.id)
         .join(Project, DailyReportProgress.project_id == Project.id)
+        .filter(
+            DailyReportProgress.project_id == DailyReport.project_id,
+            DailyReport.company_id == Project.company_id,
+            DailyReportProgress.company_id == Project.company_id,
+        )
     )
     if not current_user.is_owner:
         cid = _company_id()
