@@ -1,9 +1,9 @@
 # ProjectAgent — Think-tank execution plan
 
 **Review date:** 2026-12-05  
-**Execution branch:** docs/record-think-tank-execution-progress-20261205  
+**Execution branch:** docs/refresh-execution-plan-after-tenant-hardening-20261205  
 **Initial baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6  
-**Current main at this update:** d75aee62234cea1b9b4c5034cdaf0fa4f912702f
+**Current main at this update:** cab16d408bf6211d4b81464c5876184a0f595ba0
 
 ## Executive decision
 
@@ -26,8 +26,10 @@ The following changes have been merged to main on 2026-12-04:
 | #53 | 05cd770a1d37 | Updated execution plan with delivered work and release gates |
 | #54 | 356a024f652e | Refreshed execution evidence with current main CI and Vercel smoke status |
 | #56 | d75aee62234c | Hardened item and aggregate TCPI when remaining budget is exhausted/negative; missing actual cost remains unavailable |
+| #58 | 863a6f6bacd4 | Scoped project member listing, approval and removal to users belonging to the project tenant |
+| #59 | cab16d408bf6 | Scoped action assignee choices and assignment validation to active members of the project tenant |
 
-All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the Python 3.11/3.12/3.13 matrix before merge. PR #56 also passed all three matrix jobs before merge. The main push CI for merge commit d75aee62234cea1b9b4c5034cdaf0fa4f912702f is currently in progress (run 47477125009); verify it before treating the latest main state as fully green.
+All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the Python 3.11/3.12/3.13 matrix before merge. PR #56 also passed all three matrix jobs before merge. The PR CI matrices for #58 (run 428) and #59 (run 430) passed on Python 3.11/3.12/3.13. Main push CI after #58 (run 429) passed. Main push CI for #59 merge commit cab16d408bf6211d4b81464c5876184a0f595ba0 is queued as run 431; verify before treating the latest main state as fully green.
 
 ## Verified baseline and current capabilities
 
@@ -76,6 +78,8 @@ All implementation PRs #47–#52 and the documentation PRs #53–#54 passed the 
 - [ ] Maintain negative tests for cross-company project, contract, WBS, daily-report, concern, action-item, baseline, actual-cost, user, attachment and export access.
 - [x] Harden shared contract/item lookup to fail closed when company ownership does not match the project/contract chain.
 - [x] Require project access before a project-manager membership can grant managers-only concern visibility.
+- [x] Scope project-member listing, approval and removal to users in the project tenant.
+- [x] Scope action assignee choices and save-time validation to active members in the project tenant.
 - [ ] Complete an adversarial permission matrix for owner, company admin, manager, contractor and viewer across read, create, update, approve, export and delete.
 - [ ] Verify CSRF, secure cookies behind TLS, session expiry/revocation, 2FA recovery and password-reset token single-use/expiry.
 - [ ] Confirm logs never contain credentials, session tokens, full database URLs or sensitive business payloads.
@@ -136,6 +140,6 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 ## Current execution status
 
-Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, two tenant-isolation hardenings, and TCPI denominator/missing-AC hardening are merged to main. PR #56 passed the full Python 3.11/3.12/3.13 matrix. The post-merge main push CI for d75aee62234cea1b9b4c5034cdaf0fa4f912702f is still running (workflow run 47477125009) and must be checked before recording it as green. The previously inspected Vercel main deployment was READY and the public homepage/static assets returned HTTP 200. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
+Implementation has progressed beyond documentation: CPM v2, one-day EVM handling, CI timeout resilience, TCPI denominator/missing-AC hardening, and four tenant-isolation hardenings are merged to main. PRs #58 and #59 and their main push verification after #58 passed the Python 3.11/3.12/3.13 matrix. Main push CI after #59 (run 431, commit cab16d408bf6211d4b81464c5876184a0f595ba0) is queued and must be checked before recording the latest main state as green. The previously inspected Vercel main deployment was READY and the public homepage/static assets returned HTTP 200. The remaining release-critical work is production schema audit and restore evidence, repository branch protection, complete security/role-matrix validation, calendar-aware scheduling, broader EVM formula sign-off, EPC workflows and deployment/operations verification.
 
 No production data has been changed and no production migration has been run. The next safe external actions are the read-only schema audit and verified restore drill, followed by a reviewed reconciliation migration only if the evidence supports it.
