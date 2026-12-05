@@ -310,7 +310,14 @@ def project_delete(project_id: int):
 @require_permission("projects.read")
 def project_members(project_id: int):
     project = get_project_or_403(project_id)
-    memberships = ProjectMembership.query.filter_by(project_id=project_id).all()
+    memberships = (
+        ProjectMembership.query.join(User, ProjectMembership.user_id == User.id)
+        .filter(
+            ProjectMembership.project_id == project_id,
+            User.company_id == project.company_id,
+        )
+        .all()
+    )
     return render_template("projects/project_members.html", project=project, memberships=memberships)
 
 
@@ -367,9 +374,15 @@ def project_approve_member(project_id: int, membership_id: int):
     if not current_user_can_manage_members(project):
         flash("شما مجوز تأیید عضو را ندارید.", "danger")
         return redirect(url_for("projects.project_members", project_id=project_id))
-    membership = ProjectMembership.query.get_or_404(membership_id)
-    if membership.project_id != project_id:
-        abort(404)
+    membership = (
+        ProjectMembership.query.join(User, ProjectMembership.user_id == User.id)
+        .filter(
+            ProjectMembership.id == membership_id,
+            ProjectMembership.project_id == project_id,
+            User.company_id == project.company_id,
+        )
+        .first_or_404()
+    )
     membership.status = "active"
     membership.joined_at = datetime.utcnow()
     try:
@@ -388,9 +401,15 @@ def project_remove_member(project_id: int, membership_id: int):
     if not current_user_can_manage_members(project):
         flash("شما مجوز حذف عضو را ندارید.", "danger")
         return redirect(url_for("projects.project_members", project_id=project_id))
-    membership = ProjectMembership.query.get_or_404(membership_id)
-    if membership.project_id != project_id:
-        abort(404)
+    membership = (
+        ProjectMembership.query.join(User, ProjectMembership.user_id == User.id)
+        .filter(
+            ProjectMembership.id == membership_id,
+            ProjectMembership.project_id == project_id,
+            User.company_id == project.company_id,
+        )
+        .first_or_404()
+    )
     if membership.role == "admin":
         admin_count = ProjectMembership.query.filter_by(
             project_id=project_id, role="admin", status="active"
