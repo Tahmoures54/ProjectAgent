@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pms_app.extensions import db
 from pms_app.models.daily_report import DailyReport, DailyReportHistory, DailyReportProgress
 from pms_app.models.item import ContractItem
+from pms_app.models.contract import Contract
 from pms_app.models.project import Project
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.excel_io import workbook_to_bytes, xlsx_response
