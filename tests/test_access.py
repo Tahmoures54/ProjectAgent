@@ -633,3 +633,17 @@ def test_daily_report_views_exclude_cross_company_rows_and_progress(client, db_s
     trace_html = traceability.get_data(as_text=True)
     assert "FOREIGN_PROGRESS_LOCATION_LEAK" not in trace_html
     assert "FOREIGN_PROGRESS_TAG_LEAK" not in trace_html
+
+    exported = client.get("/daily-reports/progress-traceability/export.xlsx")
+    assert exported.status_code == 200
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    with ZipFile(BytesIO(exported.data)) as workbook:
+        xml = b"".join(
+            workbook.read(name)
+            for name in workbook.namelist()
+            if name.endswith(".xml")
+        )
+    assert b"FOREIGN_PROGRESS_LOCATION_LEAK" not in xml
+    assert b"FOREIGN_PROGRESS_TAG_LEAK" not in xml
