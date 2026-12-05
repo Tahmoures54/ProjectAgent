@@ -472,3 +472,40 @@ def test_resource_lookup_rejects_inconsistent_company_project_contract_item_chai
         get_item_or_403(mismatched_project_item.id, user=user)
     with pytest.raises(NotFound):
         get_item_or_403(mismatched_contract_item.id, user=user)
+
+
+
+def test_project_members_list_and_mutations_reject_cross_company_memberships(client, db_session):
+    company_a, project_a, _, _ = _company_project_contract(db_session, "MEMBER_SCOPE_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "MEMBER_SCOPE_B")
+    admin_a = _user(db_session, "member_scope_admin_a", "company_admin", company_a.id)
+    foreign_user = _user(db_session, "member_scope_foreign_b", "company_user", company_b.id)
+    foreign_membership = ProjectMembership(
+        project_id=project_a.id,
+        user_id=foreign_user.id,
+        role="member",
+        status="pending",
+    )
+    db_session.add(foreign_membership)
+    db_session.commit()
+
+    _login(client, admin_a.email)
+
+    listing = client.get(f"/projects/{project_a.id}/members")
+    assert listing.status_code == 200
+    assert foreign_user.email not in listing.get_data(as_text=True)
+
+    approve = client.post(
+        f"/projects/{project_a.id}/members/{foreign_membership.id}/approve",
+        follow_redirects=False,
+    )
+    assert approve.status_code == 404
+    db_session.refresh(foreign_membership)
+    assert foreign_membership.status == "pending"
+
+    remove = client.post(
+        f"/projects/{project_a.id}/members/{foreign_membership.id}/remove",
+        follow_redirects=False,
+    )
+    assert remove.status_code == 404
+    assert db_session.get(ProjectMembership, foreign_membership.id) is not None
