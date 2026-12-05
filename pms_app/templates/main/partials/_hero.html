@@ -1,43 +1,62 @@
-{# Path: pms_app/templates/main/partials/_hero.html #}
 {% set days_label = free_days_fa|default(free_days|default(90)) %}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__layout">
     <div class="hero__inner">
-      <p class="hero__kicker"><span class="hero__kicker-mark"></span> سامانه تخصصی کنترل پروژه و مدیریت پیمان</p>
-      <h1 id="hero-title" class="hero__title">از برنامه تا هزینه؛<br><span>کنترل پروژه با دید یکپارچه</span></h1>
-      <span class="hero__rule" aria-hidden="true"></span>
+      <p class="hero__kicker"><span class="hero__kicker-mark" aria-hidden="true"></span> سامانه تخصصی کنترل پروژه و مدیریت پیمان</p>
+      <h1 id="hero-title" class="hero__title">پروژه را فقط مدیریت نکنید؛<br><span>آن را کنترل کنید.</span></h1>
       <p class="hero__subtitle">
-        Project Agent برای <strong>تیم‌های کنترل پروژه و مدیریت پیمان</strong> ساخته شده است.
-        از <strong>WBS و CBS</strong> تا <strong>EVM، دفتر هزینه تاریخ‌دار، گزارش روزانه تأییدمحور</strong> و
-        <strong>مدیریت کانسرن</strong>؛ همه در محدوده دسترسی شرکت و پروژه.
+        از برنامه و قرارداد تا پیشرفت واقعی و هزینه؛
+        <strong>ProjectAgent</strong> اطلاعات کلیدی پروژه را در یک مسیر کنترل‌پذیر به هم متصل می‌کند.
+        برای شرکت‌های مهندسی، پیمانکاران و تیم‌های کنترل پروژه.
       </p>
       <div class="hero__cta">
         {% if not current_user.is_authenticated %}
-          <a href="{{ url_for('auth.register') }}" class="btn btn--primary btn--lg">شروع رایگان {{ days_label }} روزه <i class="fa-solid fa-arrow-left"></i></a>
-          <a href="{{ url_for('billing.pricing') }}" class="btn btn--ghost btn--lg">مشاهده تعرفه‌ها</a>
+          <a href="{{ url_for('auth.register') }}" class="btn btn--primary btn--lg">شروع آزمایشی {{ days_label }} روزه <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
+          <a href="#showcase" class="btn btn--ghost btn--lg">مشاهده قابلیت‌ها</a>
         {% else %}
-          <a href="{{ url_for('main.dashboard') }}" class="btn btn--primary btn--lg">ورود به مرکز کنترل <i class="fa-solid fa-arrow-left"></i></a>
+          <a href="{{ url_for('main.dashboard') }}" class="btn btn--primary btn--lg">ورود به مرکز کنترل <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
           <a href="{{ url_for('projects.project_new') }}" class="btn btn--ghost btn--lg">ایجاد پروژه</a>
         {% endif %}
       </div>
-      <ul class="hero__trust">
-        <li>چرخه تأیید گزارش روزانه</li>
-        <li>محاسبات EVM و S-Curve</li>
-        <li>جداسازی داده شرکت‌ها</li>
+      <ul class="hero__trust" aria-label="قابلیت‌های محوری">
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i> گزارش روزانه تأییدمحور</li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i> تحلیل EVM و S-Curve</li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i> کنترل قرارداد و هزینه</li>
       </ul>
+      <p class="hero__note">بدون آمار تبلیغاتی ساختگی؛ تصمیم‌گیری بر پایه داده‌های ثبت‌شده پروژه شما.</p>
     </div>
-    <div class="hero-visual" aria-label="نمای شماتیک جریان کنترل پروژه">
-      <div class="hero-visual__top"><span>PROJECT CONTROL SYSTEM</span><span class="hero-visual__live"><i></i> نمای شماتیک</span></div>
-      <div class="hero-visual__headline">یک پروژه، یک منبع حقیقت</div>
-      <div class="hero-flow">
-        <div class="hero-flow__node"><span><i class="fa-solid fa-sitemap"></i></span><div><b>WBS / CBS</b><small>ساختار و مبنای کنترل</small></div></div>
-        <div class="hero-flow__connector"><i></i></div>
-        <div class="hero-flow__node"><span><i class="fa-solid fa-file-circle-check"></i></span><div><b>گزارش و هزینه</b><small>داده تاریخ‌دار و تأییدشده</small></div></div>
-        <div class="hero-flow__connector"><i></i></div>
-        <div class="hero-flow__node hero-flow__node--result"><span><i class="fa-solid fa-chart-line"></i></span><div><b>EVM و S-Curve</b><small>انحراف، روند و پیش‌بینی</small></div></div>
+
+    <div class="hero-visual" aria-label="نمای شماتیک چرخه کنترل پروژه">
+      <div class="hero-visual__top">
+        <span>PROJECT CONTROL WORKFLOW</span>
+        <span class="hero-visual__live"><i aria-hidden="true"></i> گردش کار نمونه</span>
       </div>
-      <div class="hero-visual__foot"><span>BASELINE</span><span>ACTUALS</span><span>CONTROL</span></div>
-      <p class="hero-visual__note">تصویر مفهومی رابط محصول است؛ داده عملکرد یا KPI واقعی نیست.</p>
+      <div class="hero-visual__heading">
+        <span class="hero-visual__eyebrow">از داده تا تصمیم</span>
+        <h2>یک مسیر روشن برای کنترل پروژه</h2>
+        <p>اطلاعات ساخت‌یافته، ثبت قابل پیگیری و تحلیل عملکرد</p>
+      </div>
+      <div class="hero-flow">
+        <div class="hero-flow__node">
+          <span class="hero-flow__icon"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i></span>
+          <div><b>برنامه و قرارداد</b><small>WBS · CBS · خط مبنا</small></div>
+          <span class="hero-flow__step">۰۱</span>
+        </div>
+        <div class="hero-flow__connector"><i aria-hidden="true"></i></div>
+        <div class="hero-flow__node">
+          <span class="hero-flow__icon"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span>
+          <div><b>عملکرد و هزینه</b><small>گزارش روزانه · اسناد تاریخ‌دار</small></div>
+          <span class="hero-flow__step">۰۲</span>
+        </div>
+        <div class="hero-flow__connector"><i aria-hidden="true"></i></div>
+        <div class="hero-flow__node hero-flow__node--result">
+          <span class="hero-flow__icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span>
+          <div><b>تحلیل و کنترل</b><small>EVM · انحراف · روند پیشرفت</small></div>
+          <span class="hero-flow__step">۰۳</span>
+        </div>
+      </div>
+      <div class="hero-visual__foot"><span>PLAN</span><span>ACTUAL</span><span>CONTROL</span></div>
+      <p class="hero-visual__note">نمای مفهومی گردش کار است؛ داده یا KPI واقعی مشتری نیست.</p>
     </div>
   </div>
 </section>

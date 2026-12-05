@@ -1,12 +1,11 @@
-{# Product capabilities, not fabricated customer or performance metrics. #}
-{% set days_label = free_days_fa|default(free_days|default(90)) %}
-<section class="stats" aria-label="قابلیت‌های اصلی">
+{# Capabilities, not fabricated customer or performance metrics. #}
+<section class="stats" aria-label="حوزه‌های اصلی کنترل">
   <div class="container">
     <div class="stats__grid">
-      <div class="stat-card"><div class="stat-card__value">WBS</div><div class="stat-card__label">ساختار شکست کار و اتصال به قرارداد</div></div>
+      <div class="stat-card"><div class="stat-card__value">WBS / CBS</div><div class="stat-card__label">ساختار شکست کار و هزینه، متصل به قرارداد</div></div>
       <div class="stat-card"><div class="stat-card__value">EVM</div><div class="stat-card__label">PV، EV، AC و شاخص‌های عملکرد</div></div>
-      <div class="stat-card"><div class="stat-card__value">S-Curve</div><div class="stat-card__label">روند برنامه و پیشرفت واقعی</div></div>
-      <div class="stat-card"><div class="stat-card__value">{{ days_label }}</div><div class="stat-card__label">روز دوره آزمایشی رایگان</div></div>
+      <div class="stat-card"><div class="stat-card__value">Daily</div><div class="stat-card__label">گزارش روزانه با چرخه بررسی و تأیید</div></div>
+      <div class="stat-card"><div class="stat-card__value">Cost</div><div class="stat-card__label">دفتر هزینه و اسناد تاریخ‌دار</div></div>
     </div>
   </div>
 </section>
