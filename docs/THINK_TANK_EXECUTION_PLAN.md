@@ -3,7 +3,7 @@
 **Review date:** 2026-12-05  
 **Execution branch:** docs/finalize-execution-evidence-20261205  
 **Initial baseline reviewed:** fba1ef5ede48d9702569e8f66715d38df23d29b6  
-**Current main at this update:** 519d09c0e6eb0d4638c6817fb7ff370df17ca065
+**Current main at this update:** 7e1466e5a930bb0e50f77d00c40cda1105132817
 
 ## Executive decision
 
@@ -33,8 +33,9 @@ The following changes have been merged to main:
 | #64 | de22d9f03829 | Enforced company/project consistency in daily-report lists, progress traceability, historical comparisons and Excel export |
 | #65 | f3fbda59e0d0 | Scoped project contract lists, WBS item lists and CSV exports to the contract/project tenant |
 | #66 | 519d09c0e6eb | Hardened Project.has_member and active_member_count against foreign-company and disabled-user memberships |
+| #68 | 7e1466e5a930 | Added an independent aggregate EVM formula fixture and a formula/data-quality reference |
 
-PRs #58, #59, #61, #64, #65 and #66 passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI after #58 (run 429), #59 (run 431), #61 (run 439), #64 (run 444) and #65 (run 446) passed. PR #66 matrix run 447 passed; main push CI for current main SHA 519d09c0e6eb is run 448 and must be checked before this revision is marked fully green.
+PRs #58, #59, #61, #64, #65 and #66 passed the Python 3.11/3.12/3.13 matrix before merge. Main push CI after #58 (run 429), #59 (run 431), #61 (run 439), #64 (run 444) and #65 (run 446) passed. PR #66 matrix run 447 passed; main push CI for commit 519d09c0e6eb (run 448) passed. PR #68 matrix run 453 passed; main push CI for current main SHA 7e1466e5a930 is run 454 and must be checked before this revision is marked fully green.
 
 PR #62 was superseded by rebased PR #64; PR #63 was superseded by rebased PR #65. The replacement PRs are the merged changes recorded above.
 
@@ -99,7 +100,7 @@ PR #62 was superseded by rebased PR #64; PR #63 was superseded by rebased PR #65
 
 ### Gate 3 — Project-controls calculation integrity
 
-- [ ] Validate PV/EV/AC, CPI/SPI, EAC/ETC/VAC/TCPI with independently calculated fixtures and documented formula assumptions.
+- [x] Validate PV/EV/AC, CPI/SPI, EAC/ETC/VAC/TCPI with independently calculated item and aggregate fixtures and documented formula assumptions (see docs/EVM_FORMULA_REFERENCE.md).
 - [x] Make TCPI unavailable when remaining budget (BAC − AC) is zero or negative, at item and aggregate levels.
 - [x] Keep aggregate AC-dependent metrics unavailable when any included item lacks actual cost; do not silently coerce missing AC to zero.
 - [x] Cover zero-BAC denominator behavior with regression tests.
@@ -107,7 +108,7 @@ PR #62 was superseded by rebased PR #64; PR #63 was superseded by rebased PR #65
 - [x] Verify actual-cost as-of calculations exclude costs posted after the report cut-off; posted corrections are dated reversal entries.
 - [ ] Prove historical reports resolve the baseline effective on the report date for every report/export path.
 - [x] Reject mixed-currency actual-cost aggregation unless an explicit matching currency is supplied; dated FX conversion remains unimplemented.
-- [ ] Test all zero, missing and incomplete denominators across independent item and portfolio fixtures; unavailable data must not be represented as zero.
+- [x] Test zero, missing and incomplete denominators across item and portfolio fixtures; unavailable data must not be represented as zero.
 - [x] Test actual-cost draft/post/reversal lifecycle and immutability under ORM and route-level access.
 
 ### Gate 4 — Schedule engine
@@ -154,7 +155,7 @@ A green unit-test run or a successful demo deployment is not a production approv
 
 ## Current execution status
 
-The following security hardening is merged: project membership management, action assignees and action records, daily-report/progress traceability and Excel export, contract/WBS lists and exports, and project membership domain helpers. PR matrices for #58, #59, #61, #64, #65 and #66 passed on Python 3.11/3.12/3.13. Main push CI after #65 (run 446) passed. Main push CI after #66 (run 448, commit 519d09c0e6eb0d4638c6817fb7ff370df17ca065) is still running at the time of this documentation update; verify it before marking current main fully green.
+The following security hardening is merged: project membership management, action assignees and action records, daily-report/progress traceability and Excel export, contract/WBS lists and exports, and project membership domain helpers. EVM formula assumptions are documented in docs/EVM_FORMULA_REFERENCE.md and an independently calculated aggregate fixture now verifies CV, SV, CPI, SPI, EAC, ETC, VAC and TCPI. PR matrices for #58, #59, #61, #64, #65, #66 and #68 passed on Python 3.11/3.12/3.13. Main push CI after #65 (run 446), #66 (run 448) and the EVM documentation/test merge #68 (run 454, commit 7e1466e5a930bb0e50f77d00c40cda1105132817) are the current verification sequence; run 454 is queued at the time of this documentation update and must be checked before marking current main fully green.
 
 The latest confirmed Vercel production deployment after PR #66 (commit 519d09c0e6eb) was READY. Runtime errors were not observed in the inspected 24-hour window for that exact deployment, and request counts were observed for the homepage and static assets. No authenticated end-to-end workflow or production schema readiness has been signed off.
 
