@@ -546,3 +546,39 @@ def test_action_assignees_exclude_cross_company_project_memberships(client, db_s
     )
     _sanitize_action_links(action, project_a)
     assert action.assignee_id is None
+
+
+
+def test_action_records_reject_cross_company_rows_attached_to_project(client, db_session):
+    company_a, project_a, _, _ = _company_project_contract(db_session, "ACTION_ROW_A")
+    company_b, _, _, _ = _company_project_contract(db_session, "ACTION_ROW_B")
+    admin_a = _user(db_session, "action_row_admin_a", "company_admin", company_a.id)
+    foreign_action = ActionItem(
+        company_id=company_b.id,
+        project_id=project_a.id,
+        title="foreign tenant action must stay hidden",
+        status="open",
+        priority="high",
+        created_by_id=admin_a.id,
+    )
+    db_session.add(foreign_action)
+    db_session.commit()
+
+    _login(client, admin_a.email)
+
+    listing = client.get(f"/projects/{project_a.id}/actions")
+    assert listing.status_code == 200
+    assert "foreign tenant action must stay hidden" not in listing.get_data(as_text=True)
+
+    assert client.get(
+        f"/projects/{project_a.id}/actions/{foreign_action.id}/edit"
+    ).status_code == 404
+    assert client.post(
+        f"/projects/{project_a.id}/actions/{foreign_action.id}/done"
+    ).status_code == 404
+    assert client.post(
+        f"/projects/{project_a.id}/actions/{foreign_action.id}/delete"
+    ).status_code == 404
+
+    db_session.refresh(foreign_action)
+    assert foreign_action.status == "open"
