@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pms_app.extensions import db
 from pms_app.models.daily_report import DailyReport, DailyReportHistory, DailyReportProgress
 from pms_app.models.item import ContractItem
+from pms_app.models.contract import Contract
 from pms_app.models.project import Project
 from pms_app.models.project_membership import ProjectMembership
 from pms_app.utils.excel_io import workbook_to_bytes, xlsx_response
@@ -381,7 +382,16 @@ def progress_traceability():
     if project_id and project_id not in accessible_ids:
         abort(403)
 
-    query = db.session.query(DailyReportProgress).join(DailyReport, DailyReportProgress.report_id == DailyReport.id).join(Project, DailyReportProgress.project_id == Project.id)
+    query = (
+        db.session.query(DailyReportProgress)
+        .join(DailyReport, DailyReportProgress.report_id == DailyReport.id)
+        .join(Project, DailyReportProgress.project_id == Project.id)
+        .filter(
+            DailyReportProgress.project_id == DailyReport.project_id,
+            DailyReport.company_id == Project.company_id,
+            DailyReportProgress.company_id == Project.company_id,
+        )
+    )
     if not current_user.is_owner:
         cid = _company_id()
         if not cid:
@@ -422,6 +432,7 @@ def progress_traceability():
                 DailyReportProgress.query
                 .filter(
                     DailyReportProgress.project_id == candidate.project_id,
+                    DailyReportProgress.company_id == candidate.company_id,
                     DailyReportProgress.contract_item_id == candidate.contract_item_id,
                     DailyReportProgress.location == candidate.location,
                     DailyReportProgress.structure_tag == candidate.structure_tag,
@@ -485,6 +496,7 @@ def progress_traceability():
             DailyReportProgress.query
             .filter(
                 DailyReportProgress.project_id == row.project_id,
+                DailyReportProgress.company_id == row.company_id,
                 DailyReportProgress.contract_item_id == row.contract_item_id,
                 DailyReportProgress.location == row.location,
                 DailyReportProgress.structure_tag == row.structure_tag,
@@ -522,7 +534,24 @@ def progress_traceability():
     }
 
     item_ids = {r.contract_item_id for r in pagination.items}
-    items = {item.id: item for item in ContractItem.query.filter(ContractItem.id.in_(item_ids)).all()} if item_ids else {}
+    items = (
+        {
+            item.id: item
+            for item in (
+                ContractItem.query
+                .join(Contract, ContractItem.contract_id == Contract.id)
+                .join(Project, Contract.project_id == Project.id)
+                .filter(
+                    ContractItem.id.in_(item_ids),
+                    ContractItem.company_id == Project.company_id,
+                    Contract.company_id == Project.company_id,
+                    Project.id.in_(accessible_ids),
+                )
+                .all()
+            )
+        }
+        if item_ids else {}
+    )
     return render_template(
         "daily_reports/progress_traceability.html",
         rows=trace_rows, pagination=pagination, projects=projects,
@@ -536,7 +565,7 @@ def progress_traceability():
 def project_list(project_id: int):
     project = get_project_or_403(project_id)
     status = request.args.get("status", "").strip()
-    query = DailyReport.query.filter_by(project_id=project.id)
+    query = DailyReport.query.filter_by(project_id=project.id, company_id=project.company_id)
     if status:
         query = query.filter_by(status=status)
     reports = query.order_by(DailyReport.report_date.desc()).limit(50).all()
@@ -910,6 +939,7 @@ def progress_traceability_export():
                 DailyReportProgress.query
                 .filter(
                     DailyReportProgress.project_id == candidate.project_id,
+                    DailyReportProgress.company_id == candidate.company_id,
                     DailyReportProgress.contract_item_id == candidate.contract_item_id,
                     DailyReportProgress.location == candidate.location,
                     DailyReportProgress.structure_tag == candidate.structure_tag,
@@ -944,6 +974,7 @@ def progress_traceability_export():
             DailyReportProgress.query
             .filter(
                 DailyReportProgress.project_id == row.project_id,
+                DailyReportProgress.company_id == row.company_id,
                 DailyReportProgress.contract_item_id == row.contract_item_id,
                 DailyReportProgress.location == row.location,
                 DailyReportProgress.structure_tag == row.structure_tag,
@@ -985,7 +1016,7 @@ def template_xlsx(project_id: int):
 def export_xlsx(project_id: int):
     project = get_project_or_403(project_id)
     reports = (
-        DailyReport.query.filter_by(project_id=project.id)
+        DailyReport.query.filter_by(project_id=project.id, company_id=project.company_id)
         .order_by(DailyReport.report_date.desc())
         .limit(200)
         .all()
@@ -1033,7 +1064,11 @@ def import_xlsx(project_id: int):
             flash(err, "warning")
         if form.submit_after.data and (result["created"] or result["updated"]):
             latest = (
-                DailyReport.query.filter_by(project_id=project.id, submitted_by_id=current_user.id)
+                DailyReport.query.filter_by(
+                    project_id=project.id,
+                    company_id=project.company_id,
+                    submitted_by_id=current_user.id,
+                )
                 .order_by(DailyReport.id.desc())
                 .first()
             )
