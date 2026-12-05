@@ -96,12 +96,29 @@ def _project_members_choices(project: Project):
 
 
 def _project_items_choices(project: Project):
+    items = (
+        ContractItem.query.join(Contract, ContractItem.contract_id == Contract.id)
+        .filter(
+            ContractItem.company_id == project.company_id,
+            Contract.company_id == project.company_id,
+            Contract.project_id == project.id,
+        )
+        .order_by(ContractItem.wbs_code, ContractItem.id)
+        .all()
+    )
     choices = [(0, "— بدون ارتباط —")]
-    for contract in project.contracts:
-        for item in contract.items:
-            label = f"{item.wbs_code or item.id} — {item.title[:40]}"
-            choices.append((item.id, label))
+    for item in items:
+        label = f"{item.wbs_code or item.id} — {item.title[:40]}"
+        choices.append((item.id, label))
     return choices
+
+
+def _get_project_action_or_404(project: Project, action_id: int) -> ActionItem:
+    return ActionItem.query.filter_by(
+        id=action_id,
+        project_id=project.id,
+        company_id=project.company_id,
+    ).first_or_404()
 
 
 def _sanitize_action_links(action: ActionItem, project: Project) -> None:
@@ -131,6 +148,7 @@ def _sanitize_action_links(action: ActionItem, project: Project) -> None:
             not linked
             or int(linked.company_id or 0) != int(project.company_id)
             or not linked.contract
+            or int(linked.contract.company_id or 0) != int(project.company_id)
             or linked.contract.project_id != project.id
         ):
             action.contract_item_id = None
@@ -597,7 +615,7 @@ def schedule_dependency_delete(project_id: int, dependency_id: int):
 def action_plan(project_id: int):
     project = get_project_or_403(project_id)
     status_filter = request.args.get("status", "").strip() or None
-    q = ActionItem.query.filter_by(project_id=project.id)
+    q = ActionItem.query.filter_by(project_id=project.id, company_id=project.company_id)
     if status_filter:
         q = q.filter_by(status=status_filter)
     actions = q.order_by(
@@ -664,9 +682,7 @@ def action_new(project_id: int):
 @require_permission("projects.write")
 def action_edit(project_id: int, action_id: int):
     project = get_project_or_403(project_id)
-    action = ActionItem.query.get_or_404(action_id)
-    if action.project_id != project.id:
-        abort(404)
+    action = _get_project_action_or_404(project, action_id)
     form = ActionItemForm(obj=action)
     form.assignee_id.choices = _project_members_choices(project)
     form.contract_item_id.choices = _project_items_choices(project)
@@ -722,9 +738,7 @@ def action_edit(project_id: int, action_id: int):
 @require_permission("projects.write")
 def action_done(project_id: int, action_id: int):
     project = get_project_or_403(project_id)
-    action = ActionItem.query.get_or_404(action_id)
-    if action.project_id != project.id:
-        abort(404)
+    action = _get_project_action_or_404(project, action_id)
     old_status = action.status
     action.mark_done(current_user.id, "علامت‌گذاری دستی به‌عنوان انجام‌شده")
     if old_status == "done":
@@ -744,9 +758,7 @@ def action_done(project_id: int, action_id: int):
 @require_permission("projects.write")
 def action_delete(project_id: int, action_id: int):
     project = get_project_or_403(project_id)
-    action = ActionItem.query.get_or_404(action_id)
-    if action.project_id != project.id:
-        abort(404)
+    action = _get_project_action_or_404(project, action_id)
     if action.status == "cancelled":
         flash("این اقدام قبلاً لغو شده است.", "info")
         return redirect(url_for("projects.action_plan", project_id=project.id))
