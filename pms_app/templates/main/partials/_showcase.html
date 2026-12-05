@@ -7,13 +7,13 @@
       <p class="section-head__desc">این تصاویر شماتیک‌اند و داده عملیاتی یا شاخص واقعی مشتری را نمایش نمی‌دهند. اعداد واقعی پس از ورود و بر اساس اطلاعات پروژه محاسبه می‌شوند.</p>
     </header>
     <div class="showcase__tabs" role="tablist" aria-label="ماژول‌های محصول">
-      <button class="showcase__tab is-active" type="button" role="tab" data-target="dash-evm" aria-selected="true">کنترل EVM</button>
-      <button class="showcase__tab" type="button" role="tab" data-target="dash-daily" aria-selected="false">گزارش روزانه</button>
-      <button class="showcase__tab" type="button" role="tab" data-target="dash-cost" aria-selected="false">دفتر هزینه</button>
-      <button class="showcase__tab" type="button" role="tab" data-target="dash-cbs" aria-selected="false">WBS و CBS</button>
+      <button class="showcase__tab is-active" id="tab-dash-evm" type="button" role="tab" data-target="dash-evm" aria-controls="dash-evm" aria-selected="true" tabindex="0">کنترل EVM</button>
+      <button class="showcase__tab" id="tab-dash-daily" type="button" role="tab" data-target="dash-daily" aria-controls="dash-daily" aria-selected="false" tabindex="-1">گزارش روزانه</button>
+      <button class="showcase__tab" id="tab-dash-cost" type="button" role="tab" data-target="dash-cost" aria-controls="dash-cost" aria-selected="false" tabindex="-1">دفتر هزینه</button>
+      <button class="showcase__tab" id="tab-dash-cbs" type="button" role="tab" data-target="dash-cbs" aria-controls="dash-cbs" aria-selected="false" tabindex="-1">WBS و CBS</button>
     </div>
     <div class="showcase__panels">
-      <div class="showcase__panel is-active" id="dash-evm" role="tabpanel">
+      <div class="showcase__panel is-active" id="dash-evm" role="tabpanel" aria-labelledby="tab-dash-evm" tabindex="0">
         <div class="shot">
           <div class="shot__row"><span>PV <b>ارزش برنامه‌ای</b></span><span>EV <b>ارزش کسب‌شده</b></span><span>AC <b>هزینه واقعی</b></span></div>
           <div class="shot-line"><b>تحلیل انحراف</b><em>SPI · CPI · EAC · VAC</em></div>
@@ -21,7 +21,7 @@
           <p>مبنای محاسبه از نسخه مصوب خط مبنا و اطلاعات واقعی ثبت‌شده پروژه به‌دست می‌آید؛ مقادیر ناقص به‌عنوان نامشخص نمایش داده می‌شوند.</p>
         </div>
       </div>
-      <div class="showcase__panel" id="dash-daily" role="tabpanel">
+      <div class="showcase__panel" id="dash-daily" role="tabpanel" aria-labelledby="tab-dash-daily" tabindex="0">
         <div class="shot">
           <div class="shot-line"><b>۱ · ثبت کارگاه</b><em class="tag tag--wait">پیش‌نویس</em></div>
           <div class="shot-line"><b>۲ · ارسال برای بررسی</b><em>در انتظار تصمیم</em></div>
@@ -29,7 +29,7 @@
           <p>گردش کار گزارش روزانه، تاریخچه تصمیم‌ها و جلوگیری از کاهش ناخواسته پیشرفت تجمعی.</p>
         </div>
       </div>
-      <div class="showcase__panel" id="dash-cost" role="tabpanel">
+      <div class="showcase__panel" id="dash-cost" role="tabpanel" aria-labelledby="tab-dash-cost" tabindex="0">
         <div class="shot">
           <div class="shot-line"><b>ثبت سند هزینه</b><em>پیش‌نویس و تاریخ هزینه</em></div>
           <div class="shot-line"><b>ثبت نهایی</b><em class="tag tag--ok">ورود به AC</em></div>
@@ -37,7 +37,7 @@
           <p>هزینه‌های ثبت‌شده با تاریخ و ارز مشخص در محاسبات تاریخی استفاده می‌شوند؛ اسناد ثبت‌شده قابل ویرایش یا حذف نیستند.</p>
         </div>
       </div>
-      <div class="showcase__panel" id="dash-cbs" role="tabpanel">
+      <div class="showcase__panel" id="dash-cbs" role="tabpanel" aria-labelledby="tab-dash-cbs" tabindex="0">
         <div class="shot shot--tree">
           <div class="tree-line">پروژه</div>
           <div class="tree-line is-child">قرارداد</div>
